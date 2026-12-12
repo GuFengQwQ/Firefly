@@ -42,7 +42,7 @@ const pages = resolvePageToggles({
 
 export const siteConfig: SiteConfig = {
 	// 站点标题
-	title: "笨比小枫的博客",
+	title: "笨比小枫的小站",
 
 	// 站点副标题
 	subtitle: "GuFengQwQ",
@@ -61,7 +61,6 @@ export const siteConfig: SiteConfig = {
 		"competitive-programming",
 		"算法",
 		"数据结构",
-		"Astro",
 		"ACGN",
 		"博客",
 		"技术博客",

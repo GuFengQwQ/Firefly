@@ -8,7 +8,7 @@ export const friendsPageConfig: FriendsPageConfig = {
 	title: "友链",
 
 	// 页面描述文本，如果留空则使用 i18n 中的翻译
-	description: "owo",
+	description: "小枫的朋友们",
 
 	// 是否显示底部自定义内容（friends.mdx 中的内容）
 	showCustomContent: false,
