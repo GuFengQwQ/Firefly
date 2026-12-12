@@ -46,12 +46,6 @@ export const profileConfig: ProfileConfig = {
 			showName: true,
 		},
 		{
-			name: "bilibili",
-			icon: "thesvg-color:bilibili",
-			url: "https://space.bilibili.com/408272116",
-			showName: true,
-		},
-		{
 			name: "RSS订阅",
 			icon: "fa7-solid:rss",
 			url: "/rss/",

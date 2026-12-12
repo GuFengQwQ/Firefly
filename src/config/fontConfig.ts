@@ -81,6 +81,101 @@ export const fontsList: FontDefinition[] = [
 		},
 		fallbacks: ["sans-serif"],
 	},
+	{
+		name: "Maple Mono",
+		cssVariable: "--font-maple-mono",
+		provider: "local",
+		options: {
+			variants: [
+				{
+					src: ["./public/assets/fonts/MapleMono-NF-CN-Regular.ttf"],
+					weight: "400",
+					style: "normal",
+				},
+				{
+					src: ["./public/assets/fonts/MapleMono-NF-CN-Italic.ttf"], // 如果有斜体文件
+					weight: "400",
+					style: "italic",
+				},
+				{
+					src: ["./public/assets/fonts/MapleMono-NF-CN-SemiBold.ttf"],
+					weight: "600",
+					style: "normal",
+				},
+				{
+					src: ["./public/assets/fonts/MapleMono-NF-CN-Bold.ttf"], // 如果有粗体文件
+					weight: "700",
+					style: "normal",
+				},
+				{
+					src: ["./public/assets/fonts/MapleMono-NF-CN-BoldItalic.ttf"], // 如果有粗斜体文件
+					weight: "700",
+					style: "italic",
+				},
+			],
+		},
+		fallbacks: ["monospace"],
+	},
+	{
+		name: "MiSans",
+		cssVariable: "--font-misans",
+		provider: "local",
+		options: {
+			variants: [
+				{
+					src: ["./public/assets/fonts/MiSans-Regular.otf"],
+					weight: "400",
+					style: "normal",
+				},
+				{
+					src: ["./public/assets/fonts/MiSans-Medium.otf"],
+					weight: "500",
+					style: "normal",
+				},
+				{
+					src: ["./public/assets/fonts/MiSans-Semibold.otf"],
+					weight: "600",
+					style: "normal",
+				},
+				{
+					src: ["./public/assets/fonts/MiSans-Bold.otf"],
+					weight: "700",
+					style: "normal",
+				},
+			],
+		},
+		fallbacks: ["sans-serif"],
+	},
+	{
+		name: "Consolas",
+		cssVariable: "--font-consolas",
+		provider: "local",
+		options: {
+			variants: [
+				{
+					src: ["./public/assets/fonts/Consolas-Regular.ttf"],
+					weight: "400",
+					style: "normal",
+				},
+				{
+					src: ["./public/assets/fonts/Consolas-Italic.ttf"],
+					weight: "400",
+					style: "italic",
+				},
+				{
+					src: ["./public/assets/fonts/Consolas-Bold.ttf"],
+					weight: "700",
+					style: "normal",
+				},
+				{
+					src: ["./public/assets/fonts/Consolas-BoldItalic.ttf"],
+					weight: "700",
+					style: "italic",
+				},
+			],
+		},
+		fallbacks: ["monospace"],
+	},
 ];
 
 // ─── 字体选择与区域覆盖 ─────────────────────────────────────
@@ -89,18 +184,18 @@ export const fontConfig: FontSelectionConfig = {
 	enable: true,
 	// 当前选择的字体 CSS 变量名（对应上方 fonts 中的 cssVariable）
 	// 使用 "system" 表示系统字体（不加载任何自定义字体）
-	selected: ["system"],
+	selected: ["--font-misans"],
 
 	// 各区域独立字体设置（填写上方 fonts 中的 cssVariable，留空则使用全局 selected 字体）
 	// 例如：bannerTitleFont: "--font-inter", 表示主页横幅主标题使用 Inter 字体
 	// 主页横幅主标题字体
-	bannerTitleFont: "--font-zen-maru-gothic",
+	bannerTitleFont: "--font-maple-mono",
 	// 主页横幅副标题字体
-	bannerSubtitleFont: "--font-inter",
+	bannerSubtitleFont: "--font-maple-mono",
 	// 导航栏标题字体
-	navbarTitleFont: "",
+	navbarTitleFont: "--font-maple-mono",
 	// 代码块字体（用于代码高亮和等宽字体场景）
-	codeFont: "--font-jetbrains-mono",
+	codeFont: "--font-consolas",
 
 	// 本地字体子集化配置（构建时由 scripts/subset-fonts.ts 处理）
 	// key 为 fonts 数组中对应的 cssVariable，value 为子集化选项
@@ -109,5 +204,7 @@ export const fontConfig: FontSelectionConfig = {
 			// 额外包含的字符
 			extraChars: "",
 		},
+		"--font-maple-mono": {},
+		"--font-consolas": {},
 	},
 };
