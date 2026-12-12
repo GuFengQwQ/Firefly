@@ -168,7 +168,7 @@ export const fontsList: FontDefinition[] = [
 					style: "normal",
 				},
 				{
-					src: ["./public/assets/fonts/Consolas-BoldItalic.ttf"],
+					src: ["./public/assets/fonts/Consolas-Bold-Italic.ttf"],
 					weight: "700",
 					style: "italic",
 				},

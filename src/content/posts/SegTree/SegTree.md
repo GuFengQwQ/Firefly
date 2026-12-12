@@ -2,7 +2,7 @@
 title: "线段树从入门到入土"
 published: 2026-12-10
 description: "学不会线段树就出不去的房间"
-image: /gallery/Headers/SegTree.jpg
+image: /gallery/articles/SegTree.jpg
 tags: ["数据结构","线段树"]
 category: 数据结构
 draft: false
