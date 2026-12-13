@@ -22,7 +22,7 @@ export const getStaticPaths: GetStaticPaths = async () => {
 		// 将 id 转换为 slug（移除扩展名）以匹配路由参数
 		const slug = removeFileExtension(post.id);
 		return {
-			params: { slug: `${slug}.png` },
+			params: { slug: `${slug}.webp` },
 			props: { post },
 		};
 	});
@@ -219,12 +219,12 @@ export async function GET({
 	const { post } = props;
 
 	// Load and get static assets
-	let iconPath = "/favicon/favicon-dark-192.png";
+	let iconPath = "/favicon/Tairitsu-chrome-192x192.webp";
 	if (siteConfig.favicon.length > 0) {
-		const pngFavicon = siteConfig.favicon.find((f) =>
-			f.src.toLowerCase().endsWith(".png"),
+		const bitmapFavicon = siteConfig.favicon.find((f) =>
+			/\.(webp|png)$/i.test(f.src),
 		);
-		iconPath = (pngFavicon ?? siteConfig.favicon[0]).src;
+		iconPath = (bitmapFavicon ?? siteConfig.favicon[0]).src;
 	}
 
 	const hue = siteConfig.themeColor.hue;
@@ -439,7 +439,7 @@ export async function GET({
 		{
 			width: 1200,
 			height: 630,
-			format: "png",
+			format: "webp",
 			images: {
 				cache: "auto",
 				sources: [
@@ -455,7 +455,7 @@ export async function GET({
 			},
 			fonts: loadOgFonts(),
 			headers: {
-				"Content-Type": "image/png",
+				"Content-Type": "image/webp",
 				"Cache-Control": "public, max-age=31536000, immutable",
 			},
 		},

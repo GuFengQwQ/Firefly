@@ -112,9 +112,9 @@ if (title) {
 
 const favicons: Favicon[] =
 	siteConfig.favicon.length > 0 ? siteConfig.favicon : defaultFavicons;
-// apple-touch-icon：优先取 favicon 中的 png，否则取第一个
+// 优先取位图图标。
 const appleTouchIcon =
-	favicons.find((f) => f.src.toLowerCase().endsWith(".png")) ?? favicons[0];
+	favicons.find((f) => /\.(webp|png)$/i.test(f.src)) ?? favicons[0];
 
 // const siteLang = siteConfig.lang.replace('_', '-')
 if (!lang) {
@@ -139,7 +139,7 @@ let ogImageWidth: number | undefined;
 let ogImageHeight: number | undefined;
 const isGeneratedOg = siteConfig.post.generateOgImages && postSlug;
 if (isGeneratedOg) {
-	ogImageUrl = new URL(`/og/${postSlug}.png`, Astro.site).toString();
+	ogImageUrl = new URL(`/og/${postSlug}.webp`, Astro.site).toString();
 	ogImageWidth = 1200;
 	ogImageHeight = 630;
 } else if (postCoverImage) {
@@ -270,7 +270,6 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
       <link
         rel="apple-touch-icon"
         href={appleTouchIcon.src.startsWith("/") ? url(appleTouchIcon.src) : appleTouchIcon.src}
-        type="image/png"
         sizes={appleTouchIcon.sizes}
       />
     )}

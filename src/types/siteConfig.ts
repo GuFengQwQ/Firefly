@@ -232,6 +232,8 @@ export type SiteConfig = {
 		 * - "both": 同时输出 AVIF 和 WebP（推荐，浏览器自动选择最佳格式）
 		 */
 		formats?: "avif" | "webp" | "both";
+		/** 原尺寸 WebP 未请求其他处理时跳过二次编码。 */
+		preserveOriginalWebp?: boolean;
 		/**
 		 * 图片压缩质量 (1-100)
 		 * 值越低体积越小但质量越差，推荐 70-85

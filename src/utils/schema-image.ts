@@ -102,7 +102,7 @@ function parseSizes(sizes?: string): { width: number; height: number } | null {
 	return m ? { width: Number(m[1]), height: Number(m[2]) } : null;
 }
 
-// 用站点 favicon 作为 publisher logo 兜底（Google org logo 偏好 raster：png/jpg/gif）
+// 用站点 favicon 作为 publisher logo 兜底（Google org logo 偏好 raster：png/jpg/gif/webp）
 async function getFaviconAsLogo(): Promise<{
 	url: string;
 	width?: number;
@@ -111,14 +111,14 @@ async function getFaviconAsLogo(): Promise<{
 	const candidates = [...(siteConfig.favicon || []), ...defaultFavicons];
 	if (candidates.length === 0) return null;
 
-	// 解析每个 favicon 的尺寸并挑最大的 raster（png/jpg/gif）作为 publisher logo
+	// 解析每个 favicon 的尺寸并挑最大的 raster（png/jpg/gif/webp）作为 publisher logo
 	const areas = candidates.map((f) => {
 		const d = parseSizes(f.sizes);
 		return {
 			f,
 			w: d?.width ?? 0,
 			h: d?.height ?? 0,
-			raster: /\.(png|jpe?g|gif)$/i.test(f.src),
+			raster: /\.(png|jpe?g|gif|webp)$/i.test(f.src),
 		};
 	});
 	const rasters = areas.filter((c) => c.raster);

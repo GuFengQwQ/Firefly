@@ -114,6 +114,13 @@ export default defineConfig({
 
 	// 图像优化配置
 	image: {
+		service: {
+			entrypoint: "./src/plugins/webp-image-service.mjs",
+			config: {
+				webp: { smartSubsample: true, effort: 5 },
+				preserveOriginalWebp: siteConfig.imageOptimization?.preserveOriginalWebp ?? true,
+			},
+		},
 		// 组件可自行传入 layout/widths；这里只控制 Markdown 正文图片
 		layout: "none",
 	},

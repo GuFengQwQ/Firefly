@@ -34,8 +34,7 @@ export const friendsConfig: FriendLink[] = [
 	},
 	{
 		title: "Symb0x67",
-		imgurl:
-			"/gallery/friends/Symb0x76.png",
+		imgurl: "/gallery/friends/Symb0x76.webp",
 		desc: "6767",
 		siteurl: "https://blog.symb0x76.top",
 		tags: ["Blog"],
@@ -44,14 +43,13 @@ export const friendsConfig: FriendLink[] = [
 	},
 	{
 		title: "废江流",
-		imgurl:
-			"/gallery/friends/Rouming.jpg",
+		imgurl: "/gallery/friends/Rouming.webp",
 		desc: "pig will die",
 		siteurl: "https://blog.rouming-fei.top/",
 		tags: ["Blog"],
 		weight: 10,
 		enabled: true,
-	}
+	},
 ];
 
 // 获取启用的友链并进行排序

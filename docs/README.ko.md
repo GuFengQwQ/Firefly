@@ -1,5 +1,5 @@
 
-<img src="./images/1131.png" width = "350" height = "500" alt="Firefly" align=right />
+<img src="./images/1131.webp" width = "350" height = "500" alt="Firefly" align=right />
 
 <div align="center">
 
@@ -55,7 +55,7 @@
     <td align="center"><img src="./images/4.webp" width="300"><br>단색 모드</td>
   </tr>
 </table>
-<img alt="Lighthouse" src="./images/Lighthouse.png" />
+<img alt="Lighthouse" src="./images/Lighthouse.webp" />
 
 >[!TIP]
 >

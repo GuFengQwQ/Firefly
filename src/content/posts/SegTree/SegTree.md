@@ -2,7 +2,7 @@
 title: "线段树从入门到入土"
 published: 2026-12-10
 description: "学不会线段树就出不去的房间"
-image: /gallery/articles/SegTree.jpg
+image: /gallery/articles/SegTree.webp
 tags: ["数据结构","线段树"]
 category: 数据结构
 draft: false
@@ -48,7 +48,7 @@ draft: false
 
 <!-- 可以发现在偶数情况下，左节点对应的区间长度与右节点相同，否则恰好比右节点多1 -->
 
-![alt text](./image.png)
+![alt text](./image.webp)
 
 
 如何使用给出的数组建立线段树？我们通常考虑从根节点 $1$ 开始，递归地进行
@@ -452,7 +452,7 @@ T.query(T.rt[l-1],T.rt[r],1,1e9,L,R)
 
 同时，可持久化家族还有很多别的数据结构
 
-![alt text](./image-1.png)
+![alt text](./image-1.webp)
 
 但是我们注意到一件事，普通的主席树只能支持单点修改和区间查询，因为不能在主席树上 pushdown ，会打乱其他的版本上的信息
 
@@ -641,7 +641,7 @@ int query(int p,int L,int R,int ql1,int qr1,int ql2,int qr2){
 - 如果这个区间当前没有懒标记，我们就直接将这条线段设置为懒标记并且返回
 - 如果当前这个区间有懒标记，由于这个懒标记难以合并，我们需要尝试下传懒标记，但是由于子节点也会有自己的标记，可能还会产生冲突，我们需要递归下传
 
-![alt text](./image-2.png)
+![alt text](./image-2.webp)
 
 我们按照函数值的大小将区间分为两半，我们发现，这两个子区间中**至少有一个被左半区间或者右半区间完全包含**，也就是说，较不优的那一根线段只有可能在较小的一半区间才能成为答案，我们用另一条线段作为这个区间的懒标记，将这条线段递归下传，可以发现这样只会向左右区间中的一个区间下传，这样就保证了下传懒标记的复杂度
 

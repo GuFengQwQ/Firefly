@@ -39,23 +39,23 @@ export const backgroundWallpaper: BackgroundWallpaperConfig = {
 		// 桌面背景图片（支持单张或多张随机）
 		// desktop: "assets/images/DesktopWallpaper/d1.avif",
 		desktop: [
-			"assets/images/DesktopWallpaper/d1.jpg",
-			"assets/images/DesktopWallpaper/d2.jpg",
-			"assets/images/DesktopWallpaper/d3.jpg",
-			"assets/images/DesktopWallpaper/d4.jpg",
-			"assets/images/DesktopWallpaper/d5.jpg",
-			"assets/images/DesktopWallpaper/d6.jpeg",
+			"assets/images/DesktopWallpaper/d1.webp",
+			"assets/images/DesktopWallpaper/d2.webp",
+			"assets/images/DesktopWallpaper/d3.webp",
+			"assets/images/DesktopWallpaper/d4.webp",
+			"assets/images/DesktopWallpaper/d5.webp",
+			"assets/images/DesktopWallpaper/d6.webp",
 		],
 		// 移动背景图片（支持单张或多张随机）
 		// mobile: "assets/images/MobileWallpaper/m1.avif",
 		mobile: [
-			"assets/images/MobileWallpaper/m1.jpg",
-			"assets/images/MobileWallpaper/m2.png",
-			"assets/images/MobileWallpaper/m3.jpg",
-			"assets/images/MobileWallpaper/m4.png",
-			"assets/images/MobileWallpaper/m5.jpg",
-			"assets/images/MobileWallpaper/m6.jpg",
-			"assets/images/MobileWallpaper/m7.jpeg",
+			"assets/images/MobileWallpaper/m1.webp",
+			"assets/images/MobileWallpaper/m2.webp",
+			"assets/images/MobileWallpaper/m3.webp",
+			"assets/images/MobileWallpaper/m4.webp",
+			"assets/images/MobileWallpaper/m5.webp",
+			"assets/images/MobileWallpaper/m6.webp",
+			"assets/images/MobileWallpaper/m7.webp",
 		],
 		// 背景视频播放地址
 		// 支持单个视频路径（字符串）或多个视频循环（数组，参考上面壁纸配置）

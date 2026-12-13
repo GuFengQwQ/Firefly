@@ -194,7 +194,7 @@ class SakuraList {
 // 核心逻辑
 // ---------------------------------------------------------------------------
 async function loadImage(): Promise<ImageBitmap> {
-	const response = await fetch("/assets/images/effects/sakura.png");
+	const response = await fetch("/assets/images/effects/sakura.webp");
 	if (!response.ok) {
 		throw new Error(
 			`Failed to load sakura image: ${response.status} ${response.statusText}`,

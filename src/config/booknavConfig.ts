@@ -78,7 +78,7 @@ export const booknavConfig: BooknavGroup[] = [
 				title: "Firefly",
 				url: "https://github.com/CuteLeaf/Firefly",
 				desc: "清晰美观的 Astro 个人博客主题模板",
-				icon: "/favicon/firefly-32.png",
+				icon: "/favicon/Hikari-32x32.webp",
 				weight: 10,
 			},
 		],

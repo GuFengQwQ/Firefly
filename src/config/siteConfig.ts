@@ -89,18 +89,18 @@ export const siteConfig: SiteConfig = {
 	},
 
 	// Favicon 配置
-	// 如果启用了OpenGraph图片功能，数组中需要包含png格式的favicon图标
+	// OpenGraph 图片优先使用 WebP 或 PNG 图标
 	favicon: [
 		{
 			// 图标文件路径
-			src: "/favicon/Hikari-64x64.png",
+			src: "/favicon/Hikari-64x64.webp",
 			// 可选，指定主题 'light' | 'dark'
 			theme: "light",
 			// 可选，图标大小
 			sizes: "64x64",
 		},
 		{
-			src: "/favicon/Tairitsu-64x64.png",
+			src: "/favicon/Tairitsu-64x64.webp",
 			theme: "dark",
 			sizes: "64x64",
 		},
@@ -115,12 +115,12 @@ export const siteConfig: SiteConfig = {
 		// 3. 本地图片（src目录，自动优化但会增加构建时间）: { type: "image", value: "assets/images/logo.webp", alt: "Logo" }
 		// 4. 网络图片: { type: "url", value: "https://example.com/logo.png", alt: "Logo" }
 		// image 和 url 类型可额外设置 valueDark，用于暗色模式下显示另一张图片，不设置则亮暗色共用 value
-		// 例如: { type: "image", value: "assets/images/logo.png", valueDark: "assets/images/logo-dark.png", alt: "Logo" }
+		// 例如: { type: "image", value: "assets/images/logo.webp", valueDark: "assets/images/logo-dark.webp", alt: "Logo" }
 		// 使用 Astro 图标库时不需要设置 valueDark，图标会自动跟随主题亮暗色切换
 		logo: {
 			type: "image",
-			value: "assets/images/logo/Hikari-64x64.png",
-			valueDark: "assets/images/logo/Tairitsu-64x64.png",
+			value: "assets/images/logo/Hikari-64x64.webp",
+			valueDark: "assets/images/logo/Tairitsu-64x64.webp",
 			alt: "Logo",
 		},
 		// 导航栏标题
@@ -343,6 +343,8 @@ export const siteConfig: SiteConfig = {
 		// - "webp": 仅输出 WebP 格式（体积适中，兼容性好，构建时间短）
 		// - "both": 同时输出 AVIF 和 WebP（浏览器自动选择最佳格式）
 		formats: "webp",
+		// 原尺寸 WebP 未指定质量时保留原文件，避免重复压缩正文插图和动图
+		preserveOriginalWebp: true,
 		// 图片压缩质量 (1-100)，值越低体积越小但质量越差，推荐 70-85
 		quality: 85,
 		// 为特定域名的图片添加 referrerpolicy="no-referrer" 属性

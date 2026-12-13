@@ -65,8 +65,8 @@ The browser suite serves the production build through `astro preview` on port 43
 
 Rich content with explanations and a code block in the same tab:
 
-![Light mode](images/code-groups/rich-light.png)
+![Light mode](images/code-groups/rich-light.webp)
 
-![Dark mode](images/code-groups/rich-dark.png)
+![Dark mode](images/code-groups/rich-dark.webp)
 
-![Phone layout](images/code-groups/rich-mobile.png)
+![Phone layout](images/code-groups/rich-mobile.webp)

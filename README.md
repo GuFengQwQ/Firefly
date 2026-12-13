@@ -1,5 +1,5 @@
 
-<img src="./docs/images/1131.png" width = "350" height = "500" alt="Firefly" align=right />
+<img src="./docs/images/1131.webp" width = "350" height = "500" alt="Firefly" align=right />
 
 <div align="center">
 
@@ -56,7 +56,7 @@
     <td align="center"><img src="./docs/images/4.webp" width="300"><br>纯色模式</td>
   </tr>
 </table>
-<img alt="Lighthouse" src="./docs/images/Lighthouse.png" />
+<img alt="Lighthouse" src="./docs/images/Lighthouse.webp" />
 
 >[!TIP]
 >
