@@ -22,7 +22,6 @@ html.is-page-transitioning .banner-home-text-overlay {
 .banner-title {
     text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.7);
     animation: banner-fadeInUp 0.3s ease-out;
-    font-weight: bold;
     /* 防止大字体标题溢出容器 */
     overflow-wrap: break-word;
     word-break: break-word;
@@ -328,6 +327,7 @@ html.is-page-transitioning .banner-home-text-overlay {
 /* 横幅文字阴影 - 更柔和的扩散效果 */
 .banner-title {
     text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+    font-weight: 600;
     /* 防止大字体标题溢出容器 */
     overflow-wrap: break-word;
     word-break: break-word;
@@ -340,6 +340,7 @@ html.is-page-transitioning .banner-home-text-overlay {
 
 .banner-subtitle {
     text-shadow: 0 2px 16px rgba(0, 0, 0, 0.6);
+    font-weight: 600;
     /* 独立字体设置，通过 fontConfig.bannerSubtitleFont 配置 */
     font-family: var(--font-banner-subtitle, inherit);
 }

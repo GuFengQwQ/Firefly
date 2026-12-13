@@ -9,6 +9,7 @@
 @import './display-settings.css';
 @import './categories.css';
 @import './layout-base.css';
+@import './sidebar.css';
 
 @plugin '@tailwindcss/typography';
 
@@ -53,6 +54,34 @@ html {
     scroll-behavior: smooth;
 }
 
+/* 仅手动切换主题时接管快照，不影响 Swup 页面导航。 */
+html.theme-reveal::view-transition-group(root) {
+    height: 100dvh;
+    overflow: clip;
+}
+html.theme-reveal::view-transition-image-pair(root) {
+    isolation: isolate;
+}
+html.theme-reveal::view-transition-old(root),
+html.theme-reveal::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+    object-position: left top;
+}
+html.theme-reveal::view-transition-new(root) {
+    animation: reveal-theme var(--theme-reveal-duration, 640ms) cubic-bezier(.76, 0, .24, 1) both;
+}
+@keyframes reveal-theme {
+    from { clip-path: circle(0 at var(--reveal-origin)); }
+    to { clip-path: circle(var(--reveal-radius) at var(--reveal-origin)); }
+}
+/* 新快照直接使用目标颜色，保留日月图标的形变。 */
+html.theme-reveal *:not(.luminary),
+html.theme-reveal *:not(.luminary)::before,
+html.theme-reveal *:not(.luminary)::after {
+    transition-duration: 0s !important;
+}
+
 /* 全站键盘焦点基线；组件可以在更高的层中覆盖间距或形态。 */
 @layer components {
     :where(
@@ -94,56 +123,6 @@ html {
 }
 
 @layer components {
-    /* View Transitions API 主题切换动画 */
-    /* 为整个文档根元素设置视图过渡 */
-    ::view-transition-old(root),
-    ::view-transition-new(root) {
-        animation-duration: 0.5s;
-        animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-        /* 使用混合模式使颜色过渡更平滑 */
-        mix-blend-mode: normal;
-    }
-    
-    /* 视图过渡组 - 使用交叉淡化效果 */
-    ::view-transition-group(root) {
-        animation-duration: 0.5s;
-        animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-    }
-    
-    /* 淡出旧视图 - 使用更平滑的曲线 */
-    ::view-transition-old(root) {
-        animation-name: theme-fade-out;
-        /* 确保背景色同步切换 */
-        z-index: 2;
-    }
-    
-    /* 淡入新视图 - 使用更平滑的曲线 */
-    ::view-transition-new(root) {
-        animation-name: theme-fade-in;
-        /* 确保新视图在上层 */
-        z-index: 1;
-    }
-    
-    /* 定义淡出动画 - 使用更平滑的缓动函数 */
-    @keyframes theme-fade-out {
-        0% {
-            opacity: 1;
-        }
-        100% {
-            opacity: 0;
-        }
-    }
-    
-    /* 定义淡入动画 - 从下层淡入 */
-    @keyframes theme-fade-in {
-        0% {
-            opacity: 0;
-        }
-        100% {
-            opacity: 1;
-        }
-    }
-    
     /* 确保边框和分隔线元素在主题切换时有更明确的过渡时长 */
     .transition,
     [class*="border"],
@@ -540,10 +519,10 @@ html {
     .btn-regular-dark {
         @apply flex items-center justify-center
         bg-[oklch(0.45_0.01_var(--hue))] hover:bg-[oklch(0.50_0.01_var(--hue))] active:bg-[oklch(0.55_0.01_var(--hue))]
-        dark:bg-[oklch(0.30_0.02_var(--hue))] dark:hover:bg-[oklch(0.35_0.03_var(--hue))] dark:active:bg-[oklch(0.40_0.03_var(--hue))]
+        dark:bg-neutral-800 dark:hover:bg-neutral-700 dark:active:bg-neutral-600
     }
     .btn-regular-dark.success {
-        @apply bg-[oklch(0.75_0.14_var(--hue))] dark:bg-[oklch(0.75_0.14_var(--hue))]
+        @apply bg-[oklch(0.75_0.14_var(--hue))] dark:bg-neutral-600
     }
 }
 

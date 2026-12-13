@@ -116,11 +116,12 @@ export interface GridColumnVars {
 }
 
 /** 按左右两侧是否占列生成轨道串 */
-function trackSegments(left: boolean, right: boolean): string {
-	if (left && right) return `${SIDEBAR_TRACK} 1fr ${SIDEBAR_TRACK}`;
-	if (left) return `${SIDEBAR_TRACK} 1fr`;
-	if (right) return `1fr ${SIDEBAR_TRACK}`;
-	return "1fr";
+function trackSegments(left: boolean, right: boolean, isPost: boolean): string {
+	if (!left && !right) return "1fr";
+	const content = isPost ? "minmax(0, var(--post-column-width))" : "1fr";
+	return [left && SIDEBAR_TRACK, content, right && SIDEBAR_TRACK]
+		.filter(Boolean)
+		.join(" ");
 }
 
 /**
@@ -175,8 +176,8 @@ export function computeGridColumns(input: GridColumnsInput): GridColumnVars {
 	const ratioXl = input.enabled && !leftIn && !rightIn ? ratio : 1;
 
 	return {
-		"--cols-md": trackSegments(mdLeft, mdRight),
-		"--cols-xl": trackSegments(leftIn, rightIn),
+		"--cols-md": trackSegments(mdLeft, mdRight, input.isPostPage),
+		"--cols-xl": trackSegments(leftIn, rightIn, input.isPostPage),
 		"--left-display-md": mdLeft ? "contents" : "none",
 		"--left-display-xl": leftIn ? "contents" : "none",
 		"--right-display-md": mdRight ? "contents" : "none",

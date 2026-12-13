@@ -15,6 +15,7 @@ interface Props {
 	title?: string;
 	ariaLabel?: string;
 	onclick?: string;
+	popoverTarget?: string;
 	class?: string;
 }
 
@@ -25,6 +26,7 @@ const {
 	title,
 	ariaLabel,
 	onclick,
+	popoverTarget,
 	class: className = "",
 } = Astro.props;
 ---
@@ -36,6 +38,7 @@ const {
   onclick={onclick}
 >
   <button
+    popovertarget={popoverTarget}
     aria-label={ariaLabel}
     class:list={["h-full w-full rounded-2xl", toggleIcon && "has-toggle-icon"]}
   >
@@ -183,6 +186,9 @@ const {
     border-radius: 1rem !important
     
     &.hide
+        padding: 0
+
+    &:has(button[popovertarget])
         padding: 0
 
 /* 高DPI屏幕优化 */

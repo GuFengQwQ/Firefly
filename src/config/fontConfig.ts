@@ -167,11 +167,8 @@ export const fontsList: FontDefinition[] = [
 					weight: "700",
 					style: "normal",
 				},
-				{
-					src: ["./public/assets/fonts/Consolas-Bold-Italic.ttf"],
-					weight: "700",
-					style: "italic",
-				},
+				// 仓库的 Consolas-Bold-Italic.ttf 实为 bzip2 压缩包。
+				// 暂由浏览器匹配现有字形，换成有效 TTF 后可补回 700 italic。
 			],
 		},
 		fallbacks: ["monospace"],

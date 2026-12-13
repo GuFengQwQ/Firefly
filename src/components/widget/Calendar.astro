@@ -199,7 +199,7 @@ const postUrlPrefix = url("/posts/");
         const level = Math.min(count, 4);
         const bgStyle = count === 0
           ? 'background-color: var(--btn-plain-bg-hover)'
-          : `background-color: var(--primary); opacity: ${opacityLevels[level]}`;
+          : `background-color: var(--accent-fill); opacity: ${opacityLevels[level]}`;
         // Generate tooltip text using i18n template
         const tooltip = heatmapWeekTemplate
           .replace('{month}', month + 1)
@@ -366,7 +366,7 @@ const postUrlPrefix = url("/posts/");
       }
       
       if (isToday) {
-        classes.push("ring-2 ring-(--primary)");
+        classes.push("ring-2 ring-(--accent-fill)");
       }
       
       return `
@@ -376,7 +376,7 @@ const postUrlPrefix = url("/posts/");
           data-has-post="${hasPost}"
         >
           ${day || ''}
-          ${hasPost ? '<span class="absolute bottom-0 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-(--primary)"></span>' : ''}
+          ${hasPost ? '<span class="absolute bottom-0 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-(--accent-fill)"></span>' : ''}
           ${hasPost && count > 1 ? `<span class="absolute top-0 right-0 text-[10px] text-(--primary) font-bold">${count}</span>` : ''}
         </div>
       `;
@@ -420,7 +420,7 @@ const postUrlPrefix = url("/posts/");
         classes.push("text-neutral-700 dark:text-neutral-300");
       }
       
-      const dotHtml = hasPost ? '<span class="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-(--primary)"></span>' : '';
+      const dotHtml = hasPost ? '<span class="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-(--accent-fill)"></span>' : '';
       
       return `<div class="${classes.join(' ')}" data-month="${index}">${name}${dotHtml}</div>`;
     }).join('');
@@ -448,7 +448,7 @@ const postUrlPrefix = url("/posts/");
       } else {
         classes.push("text-neutral-700 dark:text-neutral-300");
       }
-      return `<div class="${classes.join(' ')}" data-year="${year}">${year}<span class="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-(--primary)"></span></div>`;
+      return `<div class="${classes.join(' ')}" data-year="${year}">${year}<span class="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-(--accent-fill)"></span></div>`;
     }).join('');
 
     container.querySelectorAll('[data-year]').forEach(el => {
@@ -643,6 +643,6 @@ const postUrlPrefix = url("/posts/");
     transition: box-shadow 0.15s ease;
   }
   :global(.heatmap-cell:hover) {
-    box-shadow: 0 0 1px 1.5px var(--primary, oklch(0.55 0.15 250));
+    box-shadow: 0 0 1px 1.5px var(--accent-fill, oklch(0.55 0.15 250));
   }
 </style>

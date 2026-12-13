@@ -1,0 +1,86 @@
+/* 侧栏保留原来的 top / sticky 分组，内部用文字层级和细线分隔。 */
+:root {
+    --sidebar-glass-opacity: 0.64;
+    --sidebar-glass-blur: 18px;
+}
+
+:is(#left-sidebar, #right-sidebar, #bottom-sidebar) {
+    --toc-badge-bg: transparent;
+}
+
+:is(#left-sidebar, #right-sidebar, #bottom-sidebar) > div > .card-base {
+    border-radius: 0.75rem;
+}
+
+@supports (backdrop-filter: blur(1px)) {
+    html:not(.dark) :is(#left-sidebar, #right-sidebar, #bottom-sidebar) > div > .card-base {
+        --card-bg: rgb(255 255 255 / var(--sidebar-glass-opacity));
+        --card-bg-transparent: var(--card-bg);
+        backdrop-filter: blur(var(--sidebar-glass-blur)) saturate(125%);
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 55%), 0 6px 24px rgb(0 0 0 / 4%);
+    }
+}
+
+/* 文章页中标签和目录在视觉上共用一个面板，目录仍可单独吸顶。 */
+:is(#left-sidebar, #right-sidebar):has(> .sticky > [data-id="sidebar-toc"]:not(.hidden):nth-child(1 of .card-base:not(.hidden))) {
+    > div.mb-4:has(> [data-id="tags"]:not(.hidden):nth-last-child(1 of .card-base:not(.hidden))) {
+        margin-bottom: 0;
+        > [data-id="tags"] {
+            border-bottom-left-radius: 0;
+            border-bottom-right-radius: 0;
+        }
+        + .sticky > [data-id="sidebar-toc"] {
+            border-top-left-radius: 0;
+            border-top-right-radius: 0;
+            border-top: 1px solid var(--line-divider);
+        }
+    }
+}
+
+:is(#left-sidebar, #right-sidebar, #bottom-sidebar) {
+    .widget-title {
+        margin-left: 1rem;
+        font-size: 1rem;
+    }
+    .widget-title::before {
+        display: none;
+    }
+    .tag-item, .tag-count-badge, a[rel="me"] {
+        background: transparent;
+        border-radius: 0;
+        padding-inline: 0.25rem;
+    }
+    .tag-item::before {
+        content: "#";
+        opacity: 0.55;
+    }
+    a[rel="me"] {
+        font-size: 0.875rem;
+        font-weight: 500;
+        height: 2.25rem;
+    }
+    a[rel="me"] svg {
+        font-size: 1.2rem;
+    }
+    a[rel="me"]:hover, .tag-item:hover {
+        color: var(--primary);
+        text-decoration: underline;
+        text-underline-offset: 0.3em;
+    }
+    .toc-item {
+        border-radius: 0.25rem;
+    }
+    .toc-active-indicator {
+        background: transparent;
+        box-shadow: none;
+        border-inline-start: 2px solid var(--btn-content);
+        border-radius: 0;
+    }
+    .toc-item.visible .toc-label {
+        color: var(--btn-content);
+        font-weight: 600;
+    }
+    .toc-label {
+        max-width: none;
+    }
+}

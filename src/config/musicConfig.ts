@@ -6,7 +6,10 @@ export const musicPlayerConfig: MusicPlayerConfig = {
 	showInNavbar: false,
 
 	// 是否在侧边栏显示音乐播放器组件
-	showInSidebar: true,
+	showInSidebar: false,
+
+	// 在右下角悬浮按钮组中显示播放器
+	showFloatingPlayer: true,
 
 	// 使用方式："meting" 使用 Meting API，"local" 使用本地音乐列表
 	mode: "meting",
@@ -49,7 +52,6 @@ export const musicPlayerConfig: MusicPlayerConfig = {
 	// 2. 或者直接填入歌词字符串内容
 	// lrc: "[00:00.00]歌词内容...",
 	local: {
-		playlist: [
-		],
+		playlist: [],
 	},
 };

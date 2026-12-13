@@ -257,6 +257,8 @@ const navTitle = siteConfig.navbar.title || siteConfig.title;
     }
     :root.dark .mobile-menu-drawer {
         --drawer-on-surface: rgba(255, 255, 255, 0.87);
+        --drawer-hover: var(--btn-plain-bg-hover);
+        --drawer-selected-bg: var(--btn-regular-bg);
         --drawer-on-surface-variant: rgba(255, 255, 255, 0.62);
     }
 
@@ -341,7 +343,7 @@ const navTitle = siteConfig.navbar.title || siteConfig.title;
         color: var(--drawer-on-surface);
     }
     .mobile-menu-item:active {
-        background: color-mix(in oklch, var(--primary) 12%, transparent);
+        background: color-mix(in oklch, var(--accent-fill) 12%, transparent);
     }
     .mobile-menu-item[data-active="true"] {
         background: var(--drawer-selected-bg);

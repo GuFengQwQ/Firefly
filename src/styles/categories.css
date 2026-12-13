@@ -56,6 +56,20 @@
   color: white;
 }
 
+html.dark .category-pill {
+  background: var(--btn-plain-bg-hover);
+  border-color: transparent;
+}
+html.dark .category-pill .pill-count {
+  background: transparent;
+}
+html.dark .category-pill:is([data-active], [data-soft-active], :hover),
+html.dark .category-pill[data-active]:hover {
+  background: var(--btn-regular-bg-hover);
+  border-color: transparent;
+  color: var(--primary);
+}
+
 /* 矩形样式（siteConfig.categoryStyle = "rectangle"）- 只收小圆角，配色沿用上方胶囊样式 */
 /* 仅作用于分类导航栏 */
 /* 友链 / 相册 / 书签导航页的筛选按钮保持胶囊 */

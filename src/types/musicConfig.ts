@@ -21,6 +21,9 @@ export type MusicPlayerConfig = {
 	// 是否在侧边栏显示音乐播放器组件
 	showInSidebar?: boolean;
 
+	// 是否显示右下角播放器按钮
+	showFloatingPlayer?: boolean;
+
 	// Meting API 配置
 	meting?: {
 		// Meting API 地址

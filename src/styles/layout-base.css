@@ -10,8 +10,16 @@
 
   /* #main-grid 列几何全部来自 --cols-* / --*-display-*（computeGridColumns 生成）；
      子元素不做定位：侧栏包裹层是 display:contents，真正的 grid item 是内层元素 */
+  #content-panel-inner {
+    /* 在 --cols-* 所在元素上解析，文章卡片宽度含左右内边距。 */
+    --post-column-width: min(
+      var(--post-width-ratio, 3) * var(--grid-sidebar-width),
+      var(--post-width-max, 880px)
+    );
+  }
   #main-grid {
     display: grid;
+    justify-content: center;
     grid-template-columns: 1fr;
     grid-template-rows: auto;
   }

@@ -1,9 +1,11 @@
 ---
 import type { MarkdownHeading } from "astro";
 import { siteConfig } from "@/config";
+import { musicPlayerConfig } from "@/config/musicConfig";
 import BackToComment from "./BackToComment.astro";
 import BackToHome from "./BackToHome.astro";
 import BackToTop from "./BackToTop.astro";
+import FloatingMusic from "./FloatingMusic.astro";
 import FloatingTOC from "./FloatingTOC.astro";
 import ImmersiveReading from "./ImmersiveReading.astro";
 import ImmersiveTOC from "./ImmersiveTOC.astro";
@@ -28,6 +30,7 @@ const immersiveReadingEnabled =
   )}
   <BackToComment />
   <BackToHome />
+  {musicPlayerConfig.showFloatingPlayer && <FloatingMusic />}
   <BackToTop />
 </div>
 

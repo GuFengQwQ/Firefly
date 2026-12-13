@@ -107,8 +107,8 @@ html.is-animating .transition-swup-fade {
     height: var(--progress-height);
     z-index: 9999;
     pointer-events: none;
-    background: var(--primary);
-    box-shadow: 0 0 8px color-mix(in oklch, var(--primary) 60%, transparent);
+    background: var(--accent-fill);
+    box-shadow: 0 0 8px color-mix(in oklch, var(--accent-fill) 60%, transparent);
     transform-origin: left center;
     transform: scaleX(0);
     opacity: 0;

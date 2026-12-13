@@ -9,6 +9,7 @@ import type { LIGHT_DARK_MODE } from "@/types/config.ts";
 import {
 	applyThemeToDocument,
 	getStoredTheme,
+	resolveTheme,
 	setTheme,
 } from "@/utils/setting-utils";
 
@@ -26,10 +27,48 @@ type WindowWithSwup = Window & { swup?: SwupInstance };
 let mode: LIGHT_DARK_MODE = $state(LIGHT_MODE);
 let displayedMode: LIGHT_DARK_MODE = $state(LIGHT_MODE); // 显示的实际主题（在system模式下会随系统变化）
 
+let toggleButton: HTMLButtonElement;
+
 function switchScheme(newMode: LIGHT_DARK_MODE) {
-	mode = newMode;
-	setTheme(newMode);
-	updateDisplayedMode();
+	const root = document.documentElement;
+	if (root.classList.contains("theme-reveal")) return;
+	const panel = document.getElementById("theme-mode-panel");
+	if (panel && !panel.classList.contains("float-panel-closed")) {
+		panel.classList.add("float-panel-closed");
+		document.getElementById("scheme-switch")?.focus();
+	}
+
+	const apply = () => {
+		mode = newMode;
+		setTheme(mode);
+		updateDisplayedMode();
+	};
+	if (
+		resolveTheme(newMode) === displayedMode ||
+		!document.startViewTransition ||
+		window.matchMedia("(prefers-reduced-motion: reduce)").matches
+	) {
+		apply();
+		return;
+	}
+
+	// 两个方向都从日月按钮揭开新主题，半径覆盖最远的视口角。
+	const rect = toggleButton.getBoundingClientRect();
+	const x = rect.left + rect.width / 2;
+	const y = rect.top + rect.height / 2;
+	const radius = Math.hypot(
+		Math.max(x, window.innerWidth - x),
+		Math.max(y, window.innerHeight - y),
+	);
+	root.style.setProperty("--reveal-origin", `${x}px ${y}px`);
+	root.style.setProperty("--reveal-radius", `${radius}px`);
+	root.classList.add("theme-reveal");
+	const transition = document.startViewTransition(apply);
+	transition.finished.finally(() => {
+		root.classList.remove("theme-reveal");
+		root.style.removeProperty("--reveal-origin");
+		root.style.removeProperty("--reveal-radius");
+	});
 }
 
 // 更新显示的主题（用于显示当前实际主题）
@@ -114,14 +153,21 @@ onMount(() => {
 });
 </script>
 
-<div class="z-50">
-	<button aria-label="Light/Dark Mode" aria-haspopup="menu" aria-controls="theme-mode-panel" aria-expanded="false" class="relative btn-plain scale-animation rounded-lg h-11 w-11 active:scale-90" id="scheme-switch">
-        <div class="absolute inset-0 flex items-center justify-center" class:opacity-0={displayedMode !== LIGHT_MODE}>
-            <Icon icon="material-symbols:wb-sunny-outline-rounded" class="text-[1.25rem]"></Icon>
-        </div>
-        <div class="absolute inset-0 flex items-center justify-center" class:opacity-0={displayedMode !== DARK_MODE}>
-            <Icon icon="material-symbols:dark-mode-outline-rounded" class="text-[1.25rem]"></Icon>
-        </div>
+<div class="z-50 flex">
+    <button
+        bind:this={toggleButton}
+        type="button"
+        id="theme-toggle"
+        aria-label={i18n(displayedMode === LIGHT_MODE ? I18nKey.darkMode : I18nKey.lightMode)}
+        class="btn-plain rounded-lg h-11 w-10 active:scale-90"
+        onclick={() => switchScheme(displayedMode === LIGHT_MODE ? DARK_MODE : LIGHT_MODE)}
+    >
+        <span class="luminary" aria-hidden="true"></span>
+    </button>
+    <button aria-label="Light/Dark Mode" aria-haspopup="menu" aria-controls="theme-mode-panel" aria-expanded="false" class="btn-plain rounded-lg h-11 w-6" id="scheme-switch">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
     </button>
     <div id="theme-mode-panel" class="float-panel float-panel-closed absolute transition-all top-21 right-4 p-2 z-50" role="menu" aria-labelledby="scheme-switch" data-floating-panel data-floating-panel-trigger="scheme-switch" inert aria-hidden="true">
         <DropdownItem
@@ -153,3 +199,35 @@ onMount(() => {
         </DropdownItem>
     </div>
 </div>
+
+<style>
+    .luminary {
+        width: 1.2rem;
+        height: 1.2rem;
+        border-radius: 50%;
+        box-shadow: inset 0.38rem -0.32rem currentColor;
+        transition: transform 400ms ease, box-shadow 400ms ease;
+    }
+    .luminary::after {
+        content: "";
+        display: block;
+        width: 0.25rem;
+        height: 0.25rem;
+        margin: 0.475rem;
+        border-radius: 50%;
+        box-shadow: 0 -1rem, 0 1rem, -1rem 0, 1rem 0,
+            0.7rem 0.7rem, -0.7rem 0.7rem, 0.7rem -0.7rem, -0.7rem -0.7rem;
+        transform: scale(0);
+        transition: transform 400ms ease;
+    }
+    :global(.dark) .luminary {
+        transform: rotate(90deg) scale(0.58);
+        box-shadow: inset 0 0 0 1rem currentColor;
+    }
+    :global(.dark) .luminary::after {
+        transform: scale(1);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .luminary, .luminary::after { transition: none; }
+    }
+</style>
