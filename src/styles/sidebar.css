@@ -4,10 +4,6 @@
     --sidebar-glass-blur: 18px;
 }
 
-:is(#left-sidebar, #right-sidebar, #bottom-sidebar) {
-    --toc-badge-bg: transparent;
-}
-
 :is(#left-sidebar, #right-sidebar, #bottom-sidebar) > div > .card-base {
     border-radius: 0.75rem;
 }
@@ -66,21 +62,5 @@
         color: var(--primary);
         text-decoration: underline;
         text-underline-offset: 0.3em;
-    }
-    .toc-item {
-        border-radius: 0.25rem;
-    }
-    .toc-active-indicator {
-        background: transparent;
-        box-shadow: none;
-        border-inline-start: 2px solid var(--btn-content);
-        border-radius: 0;
-    }
-    .toc-item.visible .toc-label {
-        color: var(--btn-content);
-        font-weight: 600;
-    }
-    .toc-label {
-        max-width: none;
     }
 }

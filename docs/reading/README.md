@@ -8,6 +8,27 @@
 
 [查看首页侧栏](sidebar.jpg) · [查看手机播放器](music.jpg)
 
+## 文章侧栏目录
+
+交互参考 [Koharu 的文章目录](https://github.com/cosZone/astro-koharu/tree/e91d3859f72d18a47a149507f00b77b4c2b7ad72/src/components/layout/TableOfContents)。粉色花瓣沿着层级折线移动，表示当前小节的阅读进度。滚动时自动展开当前章节，收起其他分支。点击目录或用键盘按 Enter 可跳到对应标题，地址栏会更新为该标题的锚点。
+
+![展开三级目录后的阅读进度](toc.jpg)
+
+在 [sidebarConfig.ts](../../src/config/sidebarConfig.ts) 里找到 `type: "sidebarToc"`，调整它的 `specificConfig`。
+
+```ts
+specificConfig: {
+    toc: {
+        numbering: true, // 关闭后隐藏 01、1.1 等编号
+        accordion: true, // 关闭后显示所有章节
+    },
+},
+```
+
+- [sidebar-toc.css](../../src/styles/sidebar-toc.css) 中的 `--toc-step` 控制每级缩进，`--toc-accent` 和 `--toc-highlight` 控制当前标题和高亮底色。
+- [sidebar-toc.ts](../../src/utils/sidebar-toc.ts) 中的 `readingOffset` 控制阅读位置到视口顶部的距离，默认 112px。开启系统的减少动态效果后，章节跳转和进度标记会直接到位。
+- 侧栏保留原有的三级目录深度。手机浮动目录与沉浸阅读目录沿用各自的交互。
+
 ## 调整阅读宽度
 
 有侧栏的文章详情页会把侧栏和正文作为一组居中。当前侧栏宽度为 `17.5rem`。在根字号为 16px 的桌面上，侧栏占 280px，文章卡片最多占 840px。扣除左右各 36px 的内边距，正文为 768px，每行约 48 个全角汉字。

@@ -1,0 +1,167 @@
+/* 侧栏独有的阅读进度，不改变浮动目录与沉浸阅读。 */
+#sidebar-toc {
+    --toc-step: 15px;
+    --toc-origin: 8px;
+    --toc-accent: var(--btn-content);
+    --toc-highlight: color-mix(in srgb, var(--chip-fill) 9%, transparent);
+
+    .toc-scroll-container {
+        max-height: max(9rem, 100dvh - 12rem);
+        scrollbar-width: none;
+        scroll-behavior: auto;
+        mask-image: linear-gradient(transparent, black var(--fade-top, 0px),
+            black calc(100% - var(--fade-bottom, 0px)), transparent);
+    }
+
+    .toc-track {
+        position: relative;
+        isolation: isolate;
+    }
+
+    .toc-content {
+        padding: 0;
+        gap: 0;
+    }
+
+    .toc-item:has(.toc-entry) {
+        --toc-axis: calc(var(--toc-origin) + var(--depth) * var(--toc-step));
+        display: grid;
+        grid-template-rows: 1fr;
+        padding: 0 0 0 var(--toc-axis);
+        gap: 0;
+        min-height: 0;
+        color: var(--content-meta);
+        border-radius: 0;
+        background: none;
+        transform: none;
+        transition: grid-template-rows 350ms cubic-bezier(.2,.8,.25,1), opacity 200ms;
+    }
+
+    .toc-item[inert] {
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transition-duration: 220ms, 140ms;
+    }
+
+    .toc-entry {
+        display: flex;
+        align-items: baseline;
+        min-height: 0;
+        gap: 5px;
+        margin-inline-start: 6px;
+        padding-inline: 5px;
+        border-radius: 7px;
+    }
+
+    .toc-badge {
+        display: block;
+        width: auto;
+        min-width: calc(12px + 7px * var(--depth));
+        height: auto;
+        text-align: right;
+        background: none;
+        color: var(--content-meta);
+        opacity: .66;
+        font-size: .67rem;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+    }
+    [data-numbering="false"] .toc-badge {
+        display: none;
+    }
+
+    /* 节点圆心和 SVG 轨迹共用链接的左内边距。 */
+    .toc-entry::before {
+        content: "";
+        position: absolute;
+        left: var(--toc-axis);
+        top: 17px;
+        width: 5px;
+        height: 5px;
+        translate: -50% -50%;
+        background: var(--card-bg);
+        border: 1px solid color-mix(in srgb, var(--content-meta) 45%, transparent);
+        border-radius: 50%;
+        transition: scale 200ms, background-color 200ms;
+    }
+    .toc-item[data-read] .toc-entry::before {
+        border: 0;
+        background: #f292af;
+    }
+    .toc-item[aria-current] .toc-entry::before {
+        opacity: 0;
+    }
+
+    .toc-label {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        max-width: none;
+        padding: 7px 0;
+        color: inherit;
+        font-size: .82rem;
+        line-height: 20px;
+    }
+    .toc-level-0 .toc-label {
+        font-weight: 600;
+        font-size: .88rem;
+    }
+    .toc-item[data-ancestor] .toc-label {
+        font-weight: 600;
+    }
+    .toc-item:is([aria-current], :hover, :focus-visible),
+    .toc-item:is([data-ancestor], [aria-current]) .toc-badge {
+        color: var(--toc-accent);
+        opacity: 1;
+    }
+    .toc-item:not([aria-current]):is(:hover, :focus-visible) .toc-entry {
+        background: var(--btn-plain-bg-hover);
+    }
+    .toc-item:hover .toc-entry::before {
+        scale: 1.55;
+    }
+    .toc-item:focus-visible {
+        outline-offset: -2px;
+    }
+    .toc-active-indicator {
+        background: var(--toc-highlight);
+        box-shadow: none;
+        border-radius: 7px;
+        transition: top 260ms ease-out, left 240ms ease-out, height 180ms ease-out;
+    }
+    .toc-rail, .toc-blossom {
+        position: absolute;
+        inset: 0 auto auto 0;
+        pointer-events: none;
+        opacity: 0;
+    }
+    .toc-rail {
+        fill: none;
+        stroke-width: 1.5px;
+        stroke-linecap: round;
+    }
+    .toc-thread {
+        stroke: color-mix(in srgb, var(--content-meta) 23%, transparent);
+    }
+    .toc-blossom {
+        width: 13px;
+        height: 15px;
+        margin: -7.5px 0 0 -6.5px;
+        z-index: 2;
+        filter: drop-shadow(0 1px 2px rgb(212 78 123 / 28%));
+    }
+    .is-tracking :is(.toc-rail, .toc-blossom) {
+        opacity: 1;
+    }
+    .toc-track:not(.is-tracking) :is(.toc-item, .toc-active-indicator) {
+        transition: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .toc-item:has(.toc-entry), .toc-active-indicator, .toc-entry::before {
+            transition: none;
+        }
+    }
+}

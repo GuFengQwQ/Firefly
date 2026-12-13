@@ -84,6 +84,12 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 		{
 			// 组件类型：侧边栏目录组件（只在文章详情页显示）
 			type: "sidebarToc",
+			specificConfig: {
+				toc: {
+					numbering: true, // 显示多级编号
+					accordion: true, // 跟随阅读位置展开当前分支
+				},
+			},
 			// 是否启用该组件
 			enable: true,
 			// 组件位置

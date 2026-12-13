@@ -17,6 +17,8 @@ export interface TOCConfig {
 	indicatorId: string;
 	maxLevel?: number;
 	scrollOffset?: number;
+	/** 自定义目录交互，返回卸载函数。未配置的浮动和沉浸目录沿用默认逻辑。 */
+	mount?: (content: HTMLElement, links: HTMLElement[]) => () => void;
 }
 
 export class TOCManager {
@@ -27,8 +29,11 @@ export class TOCManager {
 	private contentId: string;
 	private indicatorId: string;
 	private scrollOffset: number;
+	private mount?: TOCConfig["mount"];
+	private unmount?: () => void;
 
 	constructor(config: TOCConfig) {
+		this.mount = config.mount;
 		this.contentId = config.contentId;
 		this.indicatorId = config.indicatorId;
 		this.maxLevel = config.maxLevel || 3;
@@ -358,6 +363,8 @@ export class TOCManager {
 	 * 清理
 	 */
 	public cleanup(): void {
+		this.unmount?.();
+		this.unmount = undefined;
 		if (this.observer) {
 			this.observer.disconnect();
 			this.observer = null;
@@ -373,7 +380,17 @@ export class TOCManager {
 	 * 用于 fallback：加密文章解密后、空 SSR、或站内导航后侧栏 DOM 变旧时。
 	 */
 	public render(): void {
+		this.cleanup();
 		this.updateTOCContent();
+		this.connect();
+	}
+
+	private connect(): void {
+		const content = document.getElementById(this.contentId);
+		if (content && this.mount) {
+			this.unmount = this.mount(content, this.tocItems);
+			return;
+		}
 		this.bindClickEvents();
 		this.setupObserver();
 		this.updateActiveState();
@@ -391,7 +408,10 @@ export class TOCManager {
 		);
 		if (expected.length !== anchors.length) return false;
 		return expected.every(
-			(item, i) => anchors[i].dataset.headingId === item.headingId,
+			(item, i) =>
+				anchors[i].dataset.headingId === item.headingId &&
+				anchors[i].getAttribute("aria-label") === item.text &&
+				anchors[i].classList.contains(`toc-level-${item.depthLevel}`),
 		);
 	}
 
@@ -411,10 +431,9 @@ export class TOCManager {
 			return;
 		}
 
+		this.cleanup();
 		this.tocItems = anchors;
-		this.bindClickEvents();
-		this.setupObserver();
-		this.updateActiveState();
+		this.connect();
 	}
 
 	/**

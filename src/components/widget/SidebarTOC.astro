@@ -1,6 +1,7 @@
 ---
 import type { MarkdownHeading } from "astro";
 import "@/styles/toc.css";
+import "@/styles/sidebar-toc.css";
 import WidgetLayout from "@/components/common/WidgetLayout.astro";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
@@ -24,6 +25,7 @@ const {
 } = Astro.props;
 
 const showTitle = widgetConfig?.showTitle !== false;
+const options = widgetConfig?.specificConfig?.toc;
 
 // 加密文章不在服务端渲染目录（避免标题泄露），交由客户端解密后生成
 const items = encrypted ? [] : computeTocItems(headings, { maxLevel: 3 });
@@ -36,58 +38,75 @@ const items = encrypted ? [] : computeTocItems(headings, { maxLevel: 3 });
   class={className}
   style={style}
 >
-  <div class="toc-scroll-container custom-scrollbar">
-    <div
-      class="toc-content"
-      id="sidebar-toc-content"
-    >
-      {!encrypted && items.length > 0 && (
-        <>
-          {items.map((item) => (
-            <a
-              href={item.href}
-              class={`toc-item toc-level-${item.depthLevel}`}
-              data-heading-id={item.headingId}
-              aria-label={item.text}
-              title={item.text}
-            >
-              <div class={`toc-badge ${item.badgeKind === "index" ? "toc-badge-index" : ""}`}>
-                {item.badgeKind === "index" ? (
-                  item.badgeIndex
-                ) : item.badgeKind === "dot" ? (
-                  <span class="toc-badge-dot"></span>
-                ) : (
-                  <span class="toc-badge-dot toc-badge-dot-sm"></span>
-                )}
-              </div>
-              <div class={`toc-label ${item.labelPrimary ? "toc-label-primary" : "toc-label-secondary"}`}>
-                {item.text}
-              </div>
-            </a>
-          ))}
-          <div id="sidebar-active-indicator" class="toc-active-indicator" style="opacity: 0;"></div>
-        </>
-      )}
-      {!encrypted && items.length === 0 && (
-        <div class="text-center py-8 text-gray-500 dark:text-gray-400">
-          <p>{i18n(I18nKey.tocEmpty)}</p>
-        </div>
-      )}
-      {/* 加密文章：留空，客户端解密后由 TOCManager 填充 */}
+  <nav class="toc-scroll-container" data-no-swup aria-label={i18n(I18nKey.tableOfContents)}>
+    <div class="toc-track">
+      <svg class="toc-rail" width="100%" height="100%" aria-hidden="true">
+        <defs>
+          <linearGradient id="toc-stroke" x1="0" y1="0" x2="0" y2="1" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#f69ebe" />
+            <stop offset="1" stop-color="#f47595" />
+          </linearGradient>
+        </defs>
+        <path class="toc-thread" />
+        <path class="toc-trail" stroke="url(#toc-stroke)" />
+      </svg>
+      <svg class="toc-blossom" viewBox="0 0 14 16" aria-hidden="true">
+        <defs>
+          <linearGradient id="toc-pink" x2="0" y2="1">
+            <stop stop-color="#ffd5e6" />
+            <stop offset="1" stop-color="#f3618c" />
+          </linearGradient>
+        </defs>
+        <path fill="url(#toc-pink)" d="M7 15C3 13 -1 6 4 1Q6 1 7 4Q8 1 10 1C15 6 11 13 7 15Z" />
+      </svg>
+      <span class="sr-only toc-percent" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden></span>
+      <div
+        class="toc-content"
+        id="sidebar-toc-content"
+        data-numbering={String(options?.numbering !== false)}
+        data-accordion={String(options?.accordion !== false)}
+      >
+        {!encrypted && items.length > 0 && (
+          <>
+            {items.map((item) => (
+              <a
+                href={item.href}
+                class={`toc-item toc-level-${item.depthLevel}`}
+                data-heading-id={item.headingId}
+                aria-label={item.text}
+                title={item.text}
+              >
+                <div class={`toc-badge ${item.badgeKind === "index" ? "toc-badge-index" : ""}`}>
+                  {item.badgeKind === "index" ? (
+                    item.badgeIndex
+                  ) : item.badgeKind === "dot" ? (
+                    <span class="toc-badge-dot"></span>
+                  ) : (
+                    <span class="toc-badge-dot toc-badge-dot-sm"></span>
+                  )}
+                </div>
+                <div class={`toc-label ${item.labelPrimary ? "toc-label-primary" : "toc-label-secondary"}`}>
+                  {item.text}
+                </div>
+              </a>
+            ))}
+            <div id="sidebar-active-indicator" class="toc-active-indicator" style="opacity: 0;"></div>
+          </>
+        )}
+        {!encrypted && items.length === 0 && (
+          <div class="text-center py-8 text-gray-500 dark:text-gray-400">
+            <p>{i18n(I18nKey.tocEmpty)}</p>
+          </div>
+        )}
+        {/* 加密文章：留空，客户端解密后由 TOCManager 填充 */}
+      </div>
     </div>
-  </div>
+  </nav>
 </WidgetLayout>
-
-<style lang="stylus">
-/* SidebarTOC 特定样式 */
-.toc-scroll-container
-	max-height: calc(100vh - 25rem)
-	/* 滚动条与内容之间的小间隙（从共享样式挪入，避免影响浮动目录的对称内边距） */
-	padding-right: 0.125rem
-</style>
 
 <script>
   import { TOCManager } from "@/utils/toc-utils";
+  import { mountSidebarToc } from "@/utils/sidebar-toc";
 
   if (typeof window.SidebarTOC === "undefined") {
     window.SidebarTOC = {
@@ -95,7 +114,7 @@ const items = encrypted ? [] : computeTocItems(headings, { maxLevel: 3 });
     };
   }
 
-  // 侧栏目录在 #right-sidebar-static 内，不是 swup 容器：站内导航后其 DOM 不被替换。
+  // 左右侧栏都是静态容器，站内导航后复用 DOM。
   // attach() 内部会校验现有锚点是否属于当前正文——新鲜则直接附着（首屏 SSR），
   // 过时或缺失（导航后/加密解密后）则自动回退 DOM 遍历重建，无需在此区分场景。
   function initSidebarTOC() {
@@ -112,8 +131,8 @@ const items = encrypted ? [] : computeTocItems(headings, { maxLevel: 3 });
       window.SidebarTOC.manager = new TOCManager({
         contentId: "sidebar-toc-content",
         indicatorId: "sidebar-active-indicator",
+        mount: mountSidebarToc,
         maxLevel: 3,
-        scrollOffset: 80,
       });
 
       window.SidebarTOC.manager.attach();
@@ -135,9 +154,7 @@ const items = encrypted ? [] : computeTocItems(headings, { maxLevel: 3 });
     }
 
     // 页面切换时重新初始化
-    document.addEventListener("swup:contentReplaced", () => {
-      setTimeout(initSidebarTOC, 100);
-    });
+    document.addEventListener("swup:page:view", initSidebarTOC);
 
     // Astro 页面切换事件
     document.addEventListener("astro:page-load", () => {
