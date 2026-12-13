@@ -112,3 +112,7 @@ const CONTENT_DETAIL_PATH_PATTERNS = [
 export function isArticleDetailPage(pathname: string): boolean {
 	return CONTENT_DETAIL_PATH_PATTERNS.some((re) => re.test(pathname));
 }
+
+export function isArchivePage(pathname: string): boolean {
+	return pathsEqual(pathname, url("/archive/"));
+}

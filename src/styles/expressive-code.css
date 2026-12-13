@@ -1,3 +1,10 @@
+/* 只改编辑器底色，保留语法主题和折叠遮罩的同步。 */
+:root.dark .custom-md .expressive-code {
+  --ec-codeBg: var(--codeblock-bg);
+  --ec-frm-edBg: var(--codeblock-bg);
+  --ec-frm-edActTabBg: var(--codeblock-topbar-bg);
+}
+
 .expressive-code {
   .frame {
     @apply shadow-none!;

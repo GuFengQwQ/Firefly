@@ -1,13 +1,11 @@
 import { navbarMode } from "@/config";
 import {
-	BANNER_HEIGHT,
 	BANNER_HEIGHT_HOME,
 	BANNER_HEIGHT_NON_HOME,
 } from "@/constants/constants";
 import { isBannerMode, isFullscreenMode } from "@/utils/banner-utils";
 import { updateSidebarStickySpacing } from "@/utils/grid-layout-utils";
 
-const backToTopBtn = document.getElementById("back-to-top-btn");
 const navbar = document.getElementById("navbar-wrapper");
 
 // 动态导航栏：记录上一次滚动位置，用于判断滚动方向（下滑隐藏 / 上滑显示）
@@ -20,7 +18,6 @@ export function scrollFunction(): void {
 	}
 
 	const scrollTop = document.documentElement.scrollTop;
-	const bannerHeight = window.innerHeight * (BANNER_HEIGHT / 100);
 	const navbarElement = document.getElementById("navbar");
 
 	// 根据滚动位置动态更新侧边栏 sticky 间距
@@ -28,16 +25,6 @@ export function scrollFunction(): void {
 
 	// 使用批量DOM操作优化性能
 	const operations: (() => void)[] = [];
-
-	if (backToTopBtn) {
-		operations.push(() => {
-			if (scrollTop > bannerHeight) {
-				backToTopBtn.classList.remove("hide");
-			} else {
-				backToTopBtn.classList.add("hide");
-			}
-		});
-	}
 
 	if (navbarMode === "fixed" && navbar) {
 		operations.push(() => {

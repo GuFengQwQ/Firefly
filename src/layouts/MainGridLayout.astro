@@ -79,7 +79,10 @@ const banner = getBannerVisibilityState({
 	title,
 	bannerPostMeta,
 });
-const sidebar = getEffectiveSidebarState({ isPostPage });
+const sidebar = getEffectiveSidebarState({
+	isPostPage,
+	pathname: Astro.url.pathname,
+});
 
 const { hasWallpaper } = banner;
 const {

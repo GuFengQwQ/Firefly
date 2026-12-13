@@ -165,6 +165,8 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 		{
 			// 组件类型：日历组件
 			type: "calendar",
+			// 仅在 /archive/（含标签、分类筛选）显示。关闭后沿用普通侧栏规则。
+			archiveOnly: true,
 			// 是否启用该组件
 			enable: true,
 			// 是否显示组件标题

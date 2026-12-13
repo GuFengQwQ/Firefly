@@ -17,7 +17,7 @@ import type {
 	WidgetComponentConfig,
 } from "@/types/config";
 import { isWidgetVisibleOnPageType } from "@/utils/responsive-utils";
-import { isArticleDetailPage } from "@/utils/url-utils";
+import { isArchivePage, isArticleDetailPage } from "@/utils/url-utils";
 
 interface Props {
 	class?: string;
@@ -106,12 +106,13 @@ const getAnimationDelay = (index: number): string => {
 
 // 判断当前页面是否为文章/项目详情页（服务端渲染时确定）
 const isPostPage = isArticleDetailPage(Astro.url.pathname);
+const isArchive = isArchivePage(Astro.url.pathname);
 
 // 判断组件在当前页面首屏是否可见（用于计算布局间距，避免隐藏组件占位）
 // 谓词与列几何共用 isWidgetVisibleOnPageType，避免两处规则漂移
 const isComponentInitiallyVisible = (
 	config: WidgetComponentConfig | MobileBottomComponentConfig,
-): boolean => isWidgetVisibleOnPageType(config, isPostPage);
+): boolean => isWidgetVisibleOnPageType(config, isPostPage, isArchive);
 
 // 动态构建组件 props
 const getComponentProps = (
@@ -124,20 +125,16 @@ const getComponentProps = (
 		widgetConfig: config,
 	};
 
-	// 添加 showOnPostPage 和 hideOnNonPostPage 标记class（仅WidgetComponentConfig有这些属性）
-	// 同时根据当前页面类型在服务端渲染时设置初始 hidden 状态，避免页面加载时闪烁
-	if ("showOnPostPage" in config && config.showOnPostPage === false) {
-		baseProps.class = `${baseProps.class} widget-hide-on-post`;
-		if (isPostPage) {
-			baseProps.class = `${baseProps.class} hidden`;
-		}
-	}
-	if ("hideOnNonPostPage" in config && config.hideOnNonPostPage === true) {
-		baseProps.class = `${baseProps.class} widget-hide-on-non-post`;
-		if (!isPostPage) {
-			baseProps.class = `${baseProps.class} hidden`;
-		}
-	}
+	// 静态侧栏跨 Swup 导航保留，标记可见性规则供客户端复用。
+	baseProps.class = [
+		baseProps.class,
+		config.archiveOnly && "widget-archive-only",
+		config.showOnPostPage === false && "widget-hide-on-post",
+		config.hideOnNonPostPage && "widget-hide-on-non-post",
+		!isComponentInitiallyVisible(config) && "hidden",
+	]
+		.filter(Boolean)
+		.join(" ");
 
 	// 特殊处理 SidebarTOC 组件
 	if (config.type === "sidebarToc") {

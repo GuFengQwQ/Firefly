@@ -50,7 +50,7 @@ const hasCover =
 	processedImage !== null &&
 	processedImage !== "";
 
-const coverWidth = "30%";
+const coverWidth = "46%";
 
 // 网格模式封面是否撑满卡片贴边，false 则按卡片内容区的内边距内缩（间距随断点变化）
 const gridCoverFullWidth =
@@ -125,11 +125,7 @@ const minutes = remarkPluginFrontmatter.minutes;
   >
     <a
       href={url}
-      class="post-card-title transition group w-full block font-bold mb-3 text-3xl text-90
-        hover:text-(--primary) dark:hover:text-(--primary)
-        active:text-(--title-active) dark:active:text-(--title-active)
-        before:w-1 before:h-5 before:rounded-md before:bg-(--accent-fill)
-        before:absolute before:top-[35px] before:left-[18px] before:hidden md:before:block"
+      class="post-card-title article-title transition group w-full block font-bold mb-3 text-3xl"
     >
       {title}
 
@@ -235,8 +231,8 @@ const minutes = remarkPluginFrontmatter.minutes;
           "group",
           "w-full md:w-(--coverWidth)",
           "aspect-2/1 md:aspect-auto",
-          "relative md:absolute md:top-4 md:bottom-4 md:right-4",
-          "rounded-(--radius-large) md:rounded-xl overflow-hidden",
+          "relative md:absolute md:inset-y-0 md:right-0",
+          "overflow-hidden",
         ]}
       >
         <div class="absolute pointer-events-none z-10 w-full h-full group-hover:bg-black/30 group-active:bg-black/50 transition" />
@@ -302,12 +298,10 @@ const minutes = remarkPluginFrontmatter.minutes;
 
   :global(.list-mode) .has-cover .post-card-image {
     position: absolute !important;
-    top: 0.5rem !important;
-    bottom: 0.5rem !important;
-    right: 0.5rem !important;
+    inset: 0 0 0 auto !important;
     width: 9rem !important;
     aspect-ratio: auto !important;
-    border-radius: 0.75rem !important;
+    border-radius: 0;
   }
 
   /* 封面在左侧：封面改钉左边，内容用 margin-left:auto 推到右边并镜像内边距 */
@@ -318,17 +312,13 @@ const minutes = remarkPluginFrontmatter.minutes;
 
   :global(.list-mode.cover-left) .has-cover .post-card-image {
     right: auto !important;
-    left: 0.5rem !important;
+    left: 0 !important;
   }
 
   :global(.list-mode) .post-card-title {
     font-size: 1.125rem !important;
     line-height: 1.75rem !important;
     margin-bottom: 0.5rem !important;
-  }
-
-  :global(.list-mode) .post-card-title::before {
-    display: none !important;
   }
 
   :global(.list-mode) .stats {
@@ -357,43 +347,28 @@ const minutes = remarkPluginFrontmatter.minutes;
     }
 
     :global(.list-mode) .has-cover .post-card-content {
-      width: calc(100% - var(--coverWidth) - 1.5rem) !important;
-      padding: 1.75rem 0.5rem 1.75rem 2.25rem !important;
+      width: calc(100% - var(--coverWidth)) !important;
+      padding: 1.5rem 0.75rem 1.5rem 1.625rem !important;
     }
 
     :global(.list-mode) .has-cover .post-card-image {
-      top: 1rem !important;
-      bottom: 1rem !important;
-      right: 1rem !important;
       width: var(--coverWidth) !important;
-      border-radius: 0.75rem !important;
-    }
-
-    /* 封面在左侧：内边距完全镜像右侧模式（靠封面那侧 0.5rem，靠卡片边缘那侧 2.25rem） */
-    :global(.list-mode.cover-left) .has-cover .post-card-content {
-      padding: 1.75rem 2.25rem 1.75rem 0.5rem !important;
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 8% 100%);
     }
 
     :global(.list-mode.cover-left) .has-cover .post-card-image {
-      right: auto !important;
-      left: 1rem !important;
+      clip-path: polygon(0 0, 92% 0, 100% 100%, 0 100%);
     }
 
-    /* 标题装饰条是贴着卡片左边缘的设计，封面移到左侧后不再成立，直接隐藏 */
-    :global(.list-mode.cover-left) .has-cover .post-card-title::before {
-      display: none !important;
+    /* 左侧封面镜像内边距。 */
+    :global(.list-mode.cover-left) .has-cover .post-card-content {
+      padding: 1.5rem 1.625rem 1.5rem 0.75rem !important;
     }
 
     :global(.list-mode) .post-card-title {
       font-size: 1.5rem !important;
       line-height: 2rem !important;
       margin-bottom: 0.75rem !important;
-    }
-
-    :global(.list-mode) .post-card-title::before {
-      display: block !important;
-      top: 2.25rem !important;
-      height: 1rem !important;
     }
 
     :global(.list-mode) .description {
@@ -436,7 +411,7 @@ const minutes = remarkPluginFrontmatter.minutes;
     right: auto !important;
     width: 100% !important;
     margin: 0 !important;
-    border-radius: var(--radius-large) var(--radius-large) 0 0 !important;
+    border-radius: 0;
     max-height: none !important;
     aspect-ratio: 2/1 !important;
   }
@@ -458,9 +433,6 @@ const minutes = remarkPluginFrontmatter.minutes;
 
   :global(.grid-mode) .has-cover .post-card-content {
     padding-top: 0.8rem !important;
-  }
-  :global(.grid-mode) .has-cover .post-card-title::before {
-    top: 1.3rem !important;
   }
 
   :global(.grid-mode) .no-cover .post-card-content {

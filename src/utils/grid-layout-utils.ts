@@ -5,8 +5,9 @@
 import {
 	computeGridColumns,
 	gridColumnVarsToStyle,
+	isWidgetVisibleOnPageType,
 } from "@/utils/responsive-utils";
-import { isArticleDetailPage } from "@/utils/url-utils";
+import { isArchivePage, isArticleDetailPage } from "@/utils/url-utils";
 
 const sidebarStickyState: Record<
 	"left" | "right",
@@ -34,6 +35,11 @@ export function updateMainGridCols(): void {
 	if (!mainGrid || !varHost) return;
 
 	const isPostPage = isCurrentPagePost();
+	const page = isPostPage
+		? "post"
+		: isArchivePage(window.location.pathname)
+			? "archive"
+			: "non-post";
 	// 缺省视为 true（fail-open）：属性缺失时不要误把整列折叠掉
 	const flag = (name: string): boolean =>
 		mainGrid.getAttribute(name) !== "false";
@@ -55,12 +61,8 @@ export function updateMainGridCols(): void {
 		hideSidebarOnPostPage:
 			mainGrid.getAttribute("data-grid-hide-sidebar-on-post") === "true",
 		isPostPage,
-		hasLeftWidgets: flag(
-			isPostPage ? "data-has-left-on-post" : "data-has-left-on-non-post",
-		),
-		hasRightWidgets: flag(
-			isPostPage ? "data-has-right-on-post" : "data-has-right-on-non-post",
-		),
+		hasLeftWidgets: flag(`data-has-left-on-${page}`),
+		hasRightWidgets: flag(`data-has-right-on-${page}`),
 		noSidebarContentWidth: Number.isFinite(capNum) ? capNum : undefined,
 	});
 
@@ -89,19 +91,24 @@ export function updateSidebarComponentsVisibility(): void {
 			}
 		});
 
-	// 处理组件级别的 showOnPostPage 配置
-	document.querySelectorAll(".widget-hide-on-post").forEach((widget) => {
-		isPostPage
-			? widget.classList.add("hidden")
-			: widget.classList.remove("hidden");
-	});
-
-	// 处理 hideOnNonPostPage === true 的组件
-	document.querySelectorAll(".widget-hide-on-non-post").forEach((widget) => {
-		!isPostPage
-			? widget.classList.add("hidden")
-			: widget.classList.remove("hidden");
-	});
+	const isArchive = isArchivePage(window.location.pathname);
+	document
+		.querySelectorAll(
+			".widget-hide-on-post, .widget-hide-on-non-post, .widget-archive-only",
+		)
+		.forEach(({ classList }) => {
+			const visible = isWidgetVisibleOnPageType(
+				{
+					enable: true,
+					showOnPostPage: !classList.contains("widget-hide-on-post"),
+					hideOnNonPostPage: classList.contains("widget-hide-on-non-post"),
+					archiveOnly: classList.contains("widget-archive-only"),
+				},
+				isPostPage,
+				isArchive,
+			);
+			classList.toggle("hidden", !visible);
+		});
 
 	// 组件可见性变化后，重新读取 top 容器可见性并重算 sticky 间距，避免 swup 切页后残留旧间距
 	refreshSidebarStickyState();

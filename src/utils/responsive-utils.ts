@@ -14,7 +14,9 @@ export interface ResponsiveSidebarConfig {
 	hasLeftComponents: boolean;
 	hasRightComponents: boolean;
 	tabletSidebar: "left" | "right";
-	/** 以下四个只服务于列几何，不含 position 门控 */
+	/** 按页面计算占用的侧栏列，不含 position 门控 */
+	hasLeftWidgetsOnArchive: boolean;
+	hasRightWidgetsOnArchive: boolean;
 	hasLeftWidgetsOnPost: boolean;
 	hasLeftWidgetsOnNonPost: boolean;
 	hasRightWidgetsOnPost: boolean;
@@ -25,12 +27,15 @@ export interface ResponsiveSidebarConfig {
 export function isWidgetVisibleOnPageType(
 	comp: {
 		enable: boolean;
+		archiveOnly?: boolean;
 		showOnPostPage?: boolean;
 		hideOnNonPostPage?: boolean;
 	},
 	isPostPage: boolean,
+	isArchive = false,
 ): boolean {
 	if (!comp.enable) return false;
+	if (comp.archiveOnly && !isArchive) return false;
 	if (isPostPage && comp.showOnPostPage === false) return false;
 	if (!isPostPage && comp.hideOnNonPostPage === true) return false;
 	return true;
@@ -61,19 +66,28 @@ export function getResponsiveSidebarConfig(): ResponsiveSidebarConfig {
 		sidebarLayoutConfig.rightComponents.some((comp) => comp.enable);
 
 	const visibleOn = (
-		comps: {
-			enable: boolean;
-			showOnPostPage?: boolean;
-			hideOnNonPostPage?: boolean;
-		}[],
+		comps: typeof sidebarLayoutConfig.leftComponents,
 		isPostPage: boolean,
+		isArchive = false,
 	): boolean =>
-		comps.some((comp) => isWidgetVisibleOnPageType(comp, isPostPage));
+		comps.some((comp) =>
+			isWidgetVisibleOnPageType(comp, isPostPage, isArchive),
+		);
 
 	return {
 		hasLeftComponents,
 		hasRightComponents,
 		tabletSidebar,
+		hasLeftWidgetsOnArchive: visibleOn(
+			sidebarLayoutConfig.leftComponents,
+			false,
+			true,
+		),
+		hasRightWidgetsOnArchive: visibleOn(
+			sidebarLayoutConfig.rightComponents,
+			false,
+			true,
+		),
 		hasLeftWidgetsOnPost: visibleOn(sidebarLayoutConfig.leftComponents, true),
 		hasLeftWidgetsOnNonPost: visibleOn(
 			sidebarLayoutConfig.leftComponents,

@@ -345,7 +345,7 @@ import { i18n } from "@/i18n/translation";
 		}
 
 		body.floating-lyrics-visible .floating-controls-container {
-			bottom: calc(var(--floating-lyrics-height, 6rem) + 2.25rem);
+			--tool-bottom: calc(var(--floating-lyrics-height, 6rem) + 2.25rem + env(safe-area-inset-bottom));
 		}
 	}
 

@@ -256,7 +256,7 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
 
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="generator" content={Astro.generator} />
-    <meta name="theme-color" content="#fff3f7" />
+    <meta name="theme-color" content="#f7f7f7" />
     {
       favicons.map((favicon) => (
         <link
@@ -405,7 +405,7 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
       document.documentElement.style.setProperty("--light-hue", localStorage.getItem("lightHue") || configLightHue);
       // 首帧先匹配深浅背景，BrowserChrome 随后同步实际计算后的主题底色。
       const browserThemeMeta = document.querySelector('meta[name="theme-color"]');
-      if (browserThemeMeta) browserThemeMeta.setAttribute("content", isDark ? "#080d16" : "#fff3f7");
+      if (browserThemeMeta) browserThemeMeta.setAttribute("content", isDark ? "#121212" : "#f7f7f7");
 
       // 设置卡片透明度（全屏透明模式下使用），优先使用用户自定义值
       const storedCardOpacity = localStorage.getItem("overlayCardOpacity");

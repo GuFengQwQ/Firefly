@@ -8,7 +8,6 @@ import FloatingButton from "@/components/common/FloatingButton.astro";
   icon="material-symbols:keyboard-arrow-up-rounded"
   ariaLabel="Back to Top"
   onclick="backToTop()"
-  class="hide"
 />
 
 <script is:raw is:inline>
@@ -16,5 +15,4 @@ import FloatingButton from "@/components/common/FloatingButton.astro";
     // 直接使用原生滚动，避免OverlayScrollbars冲突
     window.scroll({ top: 0, behavior: "smooth" });
   }
-  // 显隐由 scroll-utils.ts 统一处理，音乐入口复用同一滚动阈值。
 </script>

@@ -4,9 +4,11 @@ import {
 	getResponsiveSidebarConfig,
 	gridColumnVarsToStyle,
 } from "@/utils/responsive-utils";
+import { isArchivePage } from "@/utils/url-utils";
 
 export interface EffectiveSidebarContext {
 	isPostPage: boolean;
+	pathname: string;
 }
 
 export interface EffectiveSidebarState {
@@ -28,6 +30,7 @@ export function getEffectiveSidebarState(
 	ctx: EffectiveSidebarContext,
 ): EffectiveSidebarState {
 	const { isPostPage } = ctx;
+	const isArchive = isArchivePage(ctx.pathname);
 
 	const sidebarConfig = getResponsiveSidebarConfig();
 
@@ -42,10 +45,14 @@ export function getEffectiveSidebarState(
 		isPostPage,
 		hasLeftWidgets: isPostPage
 			? sidebarConfig.hasLeftWidgetsOnPost
-			: sidebarConfig.hasLeftWidgetsOnNonPost,
+			: isArchive
+				? sidebarConfig.hasLeftWidgetsOnArchive
+				: sidebarConfig.hasLeftWidgetsOnNonPost,
 		hasRightWidgets: isPostPage
 			? sidebarConfig.hasRightWidgetsOnPost
-			: sidebarConfig.hasRightWidgetsOnNonPost,
+			: isArchive
+				? sidebarConfig.hasRightWidgetsOnArchive
+				: sidebarConfig.hasRightWidgetsOnNonPost,
 		noSidebarContentWidth: sidebarLayoutConfig.noSidebarContentWidth,
 	});
 
@@ -66,6 +73,10 @@ export function getEffectiveSidebarState(
 				: "false",
 			"data-sidebar-position": sidebarLayoutConfig.position,
 			"data-tablet-sidebar": sidebarConfig.tabletSidebar,
+			"data-has-left-on-archive": String(sidebarConfig.hasLeftWidgetsOnArchive),
+			"data-has-right-on-archive": String(
+				sidebarConfig.hasRightWidgetsOnArchive,
+			),
 			// noSidebarContentWidth（0–1 比例），空串表示未配置
 			"data-no-sidebar-content-width": String(
 				sidebarLayoutConfig.noSidebarContentWidth ?? "",

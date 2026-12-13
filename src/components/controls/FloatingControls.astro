@@ -1,7 +1,10 @@
 ---
 import type { MarkdownHeading } from "astro";
+import { Icon } from "astro-icon/components";
 import { siteConfig } from "@/config";
 import { musicPlayerConfig } from "@/config/musicConfig";
+import I18nKey from "@/i18n/i18nKey";
+import { i18n } from "@/i18n/translation";
 import BackToComment from "./BackToComment.astro";
 import BackToHome from "./BackToHome.astro";
 import BackToTop from "./BackToTop.astro";
@@ -21,77 +24,157 @@ const immersiveReadingEnabled =
 ---
 
 <div class="floating-controls-container">
-  <FloatingTOC headings={headings ?? []} encrypted={encrypted} />
-  {immersiveReadingEnabled && (
-    <>
-      <ImmersiveReading />
-      <ImmersiveTOC headings={headings ?? []} encrypted={encrypted} />
-    </>
-  )}
-  <BackToComment />
-  <BackToHome />
-  {musicPlayerConfig.showFloatingPlayer && <FloatingMusic />}
-  <BackToTop />
+  <button id="floating-more-btn" type="button" aria-expanded="false"
+    aria-controls="floating-actions" aria-label={i18n(I18nKey.more)}>
+    <Icon name="material-symbols:more-horiz" class="open-icon" />
+    <Icon name="material-symbols:close" class="close-icon" />
+  </button>
+  <div id="floating-actions">
+    <BackToTop />
+    {musicPlayerConfig.showFloatingPlayer && <FloatingMusic />}
+    <BackToHome />
+    <BackToComment />
+    {immersiveReadingEnabled && (
+      <>
+        <ImmersiveReading />
+        <ImmersiveTOC headings={headings ?? []} encrypted={encrypted} />
+      </>
+    )}
+    <FloatingTOC headings={headings ?? []} encrypted={encrypted} />
+  </div>
 </div>
+
+<script>
+  // Swup 保留菜单和播放器，但会替换浮动目录，且可能再次执行脚本。
+  function setupFloatingControls() {
+    const trigger = document.querySelector<HTMLButtonElement>("#floating-more-btn");
+    if (!trigger || trigger.dataset.initialized) return;
+    trigger.dataset.initialized = "true";
+
+    const controls = trigger.parentElement!;
+    const player = controls.querySelector<HTMLElement>("#floating-music-panel");
+    const outlineOpen = () => window.FloatingTOC?.panel?.classList.contains("show");
+
+    const collapse = () => {
+      if (trigger.ariaExpanded !== "true") return;
+      if (player?.matches(":popover-open")) player.hidePopover();
+      if (outlineOpen()) window.toggleFloatingTOC();
+      trigger.ariaExpanded = "false";
+    };
+
+    trigger.addEventListener("click", () => {
+      if (trigger.ariaExpanded === "true") collapse();
+      else trigger.ariaExpanded = "true";
+    });
+    player?.addEventListener("beforetoggle", (event) => {
+      if ((event as ToggleEvent).newState === "open" && outlineOpen()) {
+        window.toggleFloatingTOC();
+      }
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (!controls.contains(event.target as Node)) collapse();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || trigger.ariaExpanded !== "true") return;
+      if (player?.matches(":popover-open")) return;
+      if (outlineOpen()) {
+        window.toggleFloatingTOC();
+        window.FloatingTOC.btn?.querySelector("button")?.focus();
+      } else {
+        collapse();
+        trigger.focus();
+      }
+    });
+    controls.addEventListener("click", (event) => {
+      const target = event.target as Element;
+      if (target.closest("#back-to-top-btn, #back-to-comment-btn, #back-to-home-btn")) {
+        collapse();
+      }
+    });
+    document.addEventListener("swup:contentReplaced", collapse);
+  }
+
+  setupFloatingControls();
+</script>
 
 <style>
   .floating-controls-container {
+    --tool-size: 3rem;
+    --tool-gap: 0.5rem;
+    --tool-edge: max(1rem, env(safe-area-inset-right));
+    --tool-bottom: max(4rem, env(safe-area-inset-bottom));
+    --panel-edge: calc(var(--tool-size) + var(--tool-edge) + 0.75rem);
+    --panel-height: calc(100dvh - var(--tool-bottom) - max(1rem, env(safe-area-inset-top)));
     position: fixed;
     z-index: 1000;
+    right: var(--tool-edge);
+    bottom: var(--tool-bottom);
+    pointer-events: none;
+  }
+
+  .floating-controls-container, #floating-actions {
     display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    align-items: flex-end; /* 右对齐 */
-    pointer-events: none; /* 容器不阻挡点击 */
-    
-    /* 默认桌面端位置 - 对应 BackToTop 的位置 */
-    right: 1rem;
-    bottom: 4rem;
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: var(--tool-gap);
   }
 
-  /* 响应式调整 - 保持原有的位置逻辑 */
-  @media (max-width: 1024px) {
-    .floating-controls-container {
-      right: 1rem;
-      bottom: 4rem;
-    }
+  #floating-more-btn, #floating-actions :global(.floating-btn) {
+    width: var(--tool-size);
+    height: var(--tool-size);
+    border: 1px solid var(--line-divider);
+    border-radius: 50% !important;
+    box-shadow: var(--card-shadow);
+    color: var(--btn-content);
+    background: var(--card-bg);
+    pointer-events: auto;
+  }
+  #floating-more-btn {
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    font-size: 1.65rem;
+  }
+  #floating-more-btn:hover, #floating-actions :global(.floating-btn:hover) {
+    background: var(--btn-card-bg-hover);
+  }
+  #floating-more-btn[aria-expanded="false"] :global(.close-icon),
+  #floating-more-btn[aria-expanded="true"] :global(.open-icon),
+  #floating-actions :global(.floating-btn.hide),
+  #floating-actions :global(#floating-toc-wrapper:has(#floating-toc-btn.hide)),
+  #floating-more-btn[aria-expanded="false"] + #floating-actions :global(.floating-btn),
+  #floating-more-btn[aria-expanded="false"] + #floating-actions :global(#floating-toc-wrapper) {
+    display: none;
   }
 
-  @media (max-width: 768px) {
-    .floating-controls-container {
-      right: 0.75rem;
-      bottom: 4rem;
-      gap: 0.5rem;
+  #floating-actions :global(#floating-toc-panel) {
+    position: fixed;
+    inset: auto var(--panel-edge) var(--tool-bottom) auto;
+    width: min(21rem, 100dvw - var(--panel-edge) - max(1rem, env(safe-area-inset-left)));
+    max-height: min(var(--floating-toc-max-h), var(--panel-height));
+  }
+  #floating-actions :global(.toc-scroll-container) {
+    max-height: calc(min(var(--floating-toc-max-h), var(--panel-height)) - 1.5rem);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #floating-more-btn[aria-expanded="true"] + #floating-actions :global(.floating-btn) {
+      animation: reveal-action 180ms ease-out;
+    }
+    @keyframes reveal-action {
+      from { opacity: 0; transform: translateY(8px) scale(0.85); }
     }
   }
-
-  @media (max-width: 480px) {
+  @media (max-width: 767px) {
     .floating-controls-container {
-      right: 0.5rem;
-      bottom: 4rem;
+      --tool-edge: max(0.75rem, env(safe-area-inset-right));
+      --tool-size: 42px;
     }
   }
-
-  /* 高缩放比例适配 */
-  @media (min-resolution: 2dppx) {
+  @media (max-height: 480px) {
     .floating-controls-container {
-      right: max(0.5rem, 2rem - 2vw);
-      bottom: max(3rem, 4rem - 5vh);
-    }
-  }
-  
-  /* 横屏模式适配 */
-  @media (orientation: landscape) and (max-height: 500px) {
-    .floating-controls-container {
-      bottom: 4rem; 
-    }
-  }
-
-  /* 极低分辨率适配 */
-  @media (max-width: 320px) {
-    .floating-controls-container {
-        right: 0.125rem;
-        bottom: 4rem;
+      --tool-bottom: max(0.75rem, env(safe-area-inset-bottom));
+      --tool-gap: 4px;
+      --tool-size: clamp(28px, (var(--panel-height) - 20px) / 6, 42px);
     }
   }
 </style>

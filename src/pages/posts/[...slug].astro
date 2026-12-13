@@ -242,7 +242,7 @@ const seriesData = await getSeriesPosts(entry);
     set:html={JSON.stringify(jsonLd)}
   />
   <div
-    class="flex w-full rounded-(--radius-large) overflow-hidden relative mb-4"
+    class="post-shell flex w-full rounded-(--radius-large) overflow-hidden relative mb-4"
   >
     <div
       id="post-container"
@@ -367,11 +367,7 @@ const seriesData = await getSeriesPosts(entry);
               data-pagefind-body
               data-pagefind-weight="10"
               data-pagefind-meta="title"
-              class="transition w-full block font-bold mb-3
-                        text-3xl md:text-[2.25rem]/[2.75rem]
-                        text-black/90 dark:text-white/90
-                        md:before:w-1 before:h-5 before:rounded-md before:bg-(--accent-fill)
-                        before:absolute before:top-3 before:-left-4.5"
+              class="article-title transition w-full block font-bold mb-3 text-3xl md:text-[2.25rem]/[2.75rem]"
             >
               {entry.data.title}
             </div>
@@ -412,13 +408,13 @@ const seriesData = await getSeriesPosts(entry);
 
       {
         showPostCover && !usePostCoverOverlay && processedImage && (
-          <div class="mt-4">
+          <div class="mt-4 -mx-6 md:-mx-9">
             <CoverImage
               id="post-cover"
               src={processedImage}
               basePath={getFileDirFromPath(entry.filePath || "")}
               alt={entry.data.title}
-              class="mb-8 rounded-xl onload-animation"
+              class="mb-8 onload-animation"
               preview={false}
               naturalHeight
               apiUrls={apiUrls}
