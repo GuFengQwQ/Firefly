@@ -107,7 +107,7 @@ const minutes = remarkPluginFrontmatter.minutes;
     hasCover ? "has-cover" : "no-cover",
     pinned ? "pinned" : "",
     gridCoverFullWidth ? "" : "grid-cover-inset",
-    "card-base flex flex-col-reverse w-full overflow-hidden relative",
+    "card-base flex flex-col-reverse w-full rounded-(--radius-large) overflow-hidden relative",
     className,
   ]}
   style={style}
@@ -127,7 +127,9 @@ const minutes = remarkPluginFrontmatter.minutes;
       href={url}
       class="post-card-title transition group w-full block font-bold mb-3 text-3xl text-90
         hover:text-(--primary) dark:hover:text-(--primary)
-        active:text-(--title-active) dark:active:text-(--title-active)"
+        active:text-(--title-active) dark:active:text-(--title-active)
+        before:w-1 before:h-5 before:rounded-md before:bg-(--accent-fill)
+        before:absolute before:top-[35px] before:left-[18px] before:hidden md:before:block"
     >
       {title}
 
@@ -234,7 +236,7 @@ const minutes = remarkPluginFrontmatter.minutes;
           "w-full md:w-(--coverWidth)",
           "aspect-2/1 md:aspect-auto",
           "relative md:absolute md:top-4 md:bottom-4 md:right-4",
-          "overflow-hidden",
+          "rounded-(--radius-large) md:rounded-xl overflow-hidden",
         ]}
       >
         <div class="absolute pointer-events-none z-10 w-full h-full group-hover:bg-black/30 group-active:bg-black/50 transition" />
@@ -265,7 +267,7 @@ const minutes = remarkPluginFrontmatter.minutes;
         class:list={[
           "post-card-enter-btn",
           "flex btn-regular w-13",
-          "absolute right-3 top-3 bottom-3 bg-transparent",
+          "absolute right-3 top-3 bottom-3 rounded-xl bg-(--enter-btn-bg)",
           "hover:bg-(--enter-btn-bg-hover) active:bg-(--enter-btn-bg-active) active:scale-95",
         ]}
       >
@@ -305,6 +307,7 @@ const minutes = remarkPluginFrontmatter.minutes;
     right: 0.5rem !important;
     width: 9rem !important;
     aspect-ratio: auto !important;
+    border-radius: 0.75rem !important;
   }
 
   /* 封面在左侧：封面改钉左边，内容用 margin-left:auto 推到右边并镜像内边距 */
@@ -322,6 +325,10 @@ const minutes = remarkPluginFrontmatter.minutes;
     font-size: 1.125rem !important;
     line-height: 1.75rem !important;
     margin-bottom: 0.5rem !important;
+  }
+
+  :global(.list-mode) .post-card-title::before {
+    display: none !important;
   }
 
   :global(.list-mode) .stats {
@@ -350,15 +357,16 @@ const minutes = remarkPluginFrontmatter.minutes;
     }
 
     :global(.list-mode) .has-cover .post-card-content {
-      width: calc(100% - var(--coverWidth) - var(--reading-inset, 2.25rem) - 0.75rem) !important;
+      width: calc(100% - var(--coverWidth) - 1.5rem) !important;
       padding: 1.75rem 0.5rem 1.75rem 2.25rem !important;
     }
 
     :global(.list-mode) .has-cover .post-card-image {
       top: 1rem !important;
       bottom: 1rem !important;
-      right: var(--reading-inset, 2.25rem) !important;
+      right: 1rem !important;
       width: var(--coverWidth) !important;
+      border-radius: 0.75rem !important;
     }
 
     /* 封面在左侧：内边距完全镜像右侧模式（靠封面那侧 0.5rem，靠卡片边缘那侧 2.25rem） */
@@ -368,13 +376,24 @@ const minutes = remarkPluginFrontmatter.minutes;
 
     :global(.list-mode.cover-left) .has-cover .post-card-image {
       right: auto !important;
-      left: var(--reading-inset, 2.25rem) !important;
+      left: 1rem !important;
+    }
+
+    /* 标题装饰条是贴着卡片左边缘的设计，封面移到左侧后不再成立，直接隐藏 */
+    :global(.list-mode.cover-left) .has-cover .post-card-title::before {
+      display: none !important;
     }
 
     :global(.list-mode) .post-card-title {
       font-size: 1.5rem !important;
       line-height: 2rem !important;
       margin-bottom: 0.75rem !important;
+    }
+
+    :global(.list-mode) .post-card-title::before {
+      display: block !important;
+      top: 2.25rem !important;
+      height: 1rem !important;
     }
 
     :global(.list-mode) .description {
@@ -417,6 +436,7 @@ const minutes = remarkPluginFrontmatter.minutes;
     right: auto !important;
     width: 100% !important;
     margin: 0 !important;
+    border-radius: var(--radius-large) var(--radius-large) 0 0 !important;
     max-height: none !important;
     aspect-ratio: 2/1 !important;
   }
@@ -425,6 +445,7 @@ const minutes = remarkPluginFrontmatter.minutes;
   :global(.grid-mode) .post-card-wrapper.grid-cover-inset .post-card-image {
     width: calc(100% - var(--grid-card-padding, 1rem) * 2) !important;
     margin: var(--grid-card-padding, 1rem) var(--grid-card-padding, 1rem) 0 !important;
+    border-radius: 0.75rem !important;
   }
 
   :global(.grid-mode) .description {
@@ -437,6 +458,9 @@ const minutes = remarkPluginFrontmatter.minutes;
 
   :global(.grid-mode) .has-cover .post-card-content {
     padding-top: 0.8rem !important;
+  }
+  :global(.grid-mode) .has-cover .post-card-title::before {
+    top: 1.3rem !important;
   }
 
   :global(.grid-mode) .no-cover .post-card-content {

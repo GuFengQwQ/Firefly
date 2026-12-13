@@ -10,7 +10,6 @@
 @import './categories.css';
 @import './layout-base.css';
 @import './surfaces.css';
-@import './reading.css';
 @import './sidebar.css';
 
 @plugin '@tailwindcss/typography';

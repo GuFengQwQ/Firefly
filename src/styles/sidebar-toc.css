@@ -4,7 +4,7 @@
     --toc-origin: 8px;
     --toc-accent: var(--btn-content);
     --toc-progress: var(--primary);
-    --toc-highlight: transparent;
+    --toc-highlight: color-mix(in srgb, var(--chip-fill) 9%, transparent);
 
     .toc-scroll-container {
         max-height: max(9rem, 100dvh - 12rem);
@@ -51,6 +51,7 @@
         gap: 5px;
         margin-inline-start: 6px;
         padding-inline: 5px;
+        border-radius: 7px;
     }
 
     .toc-badge {
@@ -116,8 +117,8 @@
         color: var(--toc-accent);
         opacity: 1;
     }
-    .toc-item[aria-current] .toc-label {
-        font-weight: 700;
+    .toc-item:not([aria-current]):is(:hover, :focus-visible) .toc-entry {
+        background: var(--btn-plain-bg-hover);
     }
     .toc-item:hover .toc-entry::before {
         scale: 1.55;
@@ -128,7 +129,7 @@
     .toc-active-indicator {
         background: var(--toc-highlight);
         box-shadow: none;
-        border-radius: 0;
+        border-radius: 7px;
         transition: top 260ms ease-out, left 240ms ease-out, height 180ms ease-out;
     }
     .toc-rail, .toc-dot {

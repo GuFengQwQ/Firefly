@@ -6,7 +6,7 @@
 | --- | --- |
 | [![日间文章页](light.webp)](light.webp) | [![夜间文章页](dark.webp)](dark.webp) |
 
-[查看首页侧栏](sidebar.webp) · [手机阅读](mobile.webp) · [手机播放器](music.webp)
+[查看首页侧栏](sidebar.webp) · [查看手机播放器](music.webp)
 
 ## 文章侧栏目录
 
@@ -48,7 +48,7 @@ specificConfig: {
 | --- | --- | --- |
 | 1920px / 1280px | 左侧 | 768px |
 | 1024px | 左侧 | 624px |
-| 390px | 隐藏 | 348px |
+| 390px | 隐藏 | 334px |
 
 服务端渲染和站内跳转共用 [responsive-utils.ts](../../src/utils/responsive-utils.ts) 的 `computeGridColumns`。首页列表、手机单栏和沉浸阅读保留原布局。无侧栏时的比例仍由 [sidebarConfig.ts](../../src/config/sidebarConfig.ts) 中的 `noSidebarContentWidth` 控制。
 
@@ -64,9 +64,7 @@ showInNavbar: false,
 
 首页顶部自动隐藏音符，向下滚动超过视口高度的 35% 后与回顶按钮一起出现。两者共用 [scroll-utils.ts](../../src/utils/scroll-utils.ts) 的滚动判断。文章页始终显示音符。面板展开后滚回首页顶部仍会保留入口，关闭时再隐藏。
 
-点击音符展开，再点一次、点击面板外或按 Esc 收起。收起不暂停音乐。入口使用浏览器原生 Popover，播放状态由现有的 `MusicManager` 统一维护。若要恢复原侧栏入口，关闭 `showFloatingPlayer`，打开 `showInSidebar`，并在侧栏配置里保留启用的 `music` 组件。
-
-手机文章页在 768px 以下使用底部工具栏，目录和播放器从底栏上方展开。工具栏高度为 52px，另加设备安全区。平板和桌面保留右侧按钮。可在 [FloatingControls.astro](../../src/components/controls/FloatingControls.astro) 中调整断点、按钮位置与高度。
+点击右下角音符展开，再点一次、点击面板外或按 Esc 收起。收起不暂停音乐。入口使用浏览器原生 Popover，播放状态由现有的 `MusicManager` 统一维护。若要恢复原侧栏入口，关闭 `showFloatingPlayer`，打开 `showInSidebar`，并在侧栏配置里保留启用的 `music` 组件。
 
 - [FloatingMusic.astro](../../src/components/controls/FloatingMusic.astro) 控制面板宽度、边距和展开动画。
 - [FloatingControls.astro](../../src/components/controls/FloatingControls.astro) 控制按钮顺序。
@@ -88,14 +86,14 @@ showInNavbar: false,
 | --- | --- | --- |
 | `--theme-reveal-duration` | `640ms` | 在全局 `:root` 下设置 |
 | 日间 / 夜间色相 | `350` / `250` | [siteConfig.ts](../../src/config/siteConfig.ts) 中的 `themeColor.lightHue` / `themeColor.hue` |
-| 日间页面、浮层 | `#fcfcfc`、白色 | [variables.styl](../../src/styles/variables.styl) 的 `:root` |
-| `--glass-opacity` / `--glass-blur` | `80%` / `16px` | [surfaces.css](../../src/styles/surfaces.css) 控制壁纸交界处和悬浮控件的玻璃效果 |
+| 日间页面、卡片 | `#fff3f7`、白色 | [variables.styl](../../src/styles/variables.styl) 的 `:root` |
+| `--glass-opacity` / `--glass-blur` | `80%` / `16px` | [surfaces.css](../../src/styles/surfaces.css) 控制日间卡片 |
 | `--glass-panel-opacity` | `88%` | [surfaces.css](../../src/styles/surfaces.css) 控制播放器、菜单和弹层 |
-| 夜间页面、浮层 | `#101113`、`#1c1d20` | [variables.styl](../../src/styles/variables.styl) 的 `:root.dark` |
+| `--sidebar-glass-opacity` | `0.64` | [sidebar.css](../../src/styles/sidebar.css) |
+| `--sidebar-glass-blur` | `18px` | [sidebar.css](../../src/styles/sidebar.css) |
+| 夜间页面、卡片、浮层 | `#080d16`、`#101b2d`、`#132137` | [variables.styl](../../src/styles/variables.styl) 的 `:root.dark` |
 
-文章、列表和侧栏共用页面底色。[surfaces.css](../../src/styles/surfaces.css) 将主网格里的 `card-base` 设为直角、透明、无阴影。[reading.css](../../src/styles/reading.css) 中的 `--reading-inset` 控制分类栏及手机正文的水平缩进。[sidebar.css](../../src/styles/sidebar.css) 负责侧栏分隔线与标题间距，目录仍能独立吸顶。
-
-文字和图标使用 `--primary`、`--btn-content`，进度条使用 `--accent-fill`。浮层使用 `--float-panel-bg`。开启显示设置面板后，色相滑块只修改当前模式，日间偏好保存到 `lightHue`，夜间沿用 `hue`。
+新组件可复用 `card-base` 或 `float-panel`。日间只在外层面板加毛玻璃，正文和代码保持清晰。标签和目录相邻时以细线分隔，滚动后目录仍能吸顶。文字和图标可使用 `--primary`、`--btn-content`，底色使用 `--card-bg`、`--btn-regular-bg`，进度条使用 `--accent-fill`。开启显示设置面板后，色相滑块只修改当前模式，日间偏好保存到 `lightHue`，夜间沿用 `hue`。
 
 ## 图片压缩与替换
 
