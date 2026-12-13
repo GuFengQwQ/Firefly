@@ -252,7 +252,7 @@ html:not([data-wallpaper-mode="none"])[data-has-wallpaper]
 html:not([data-wallpaper-mode="none"])
     body.wallpaper-transparent
     :is(.dropdown-content, .float-panel) {
-    background: rgba(255, 255, 255, 0.55) !important;
+    background: color-mix(in srgb, var(--float-panel-bg) var(--glass-panel-opacity), transparent) !important;
     backdrop-filter: blur(var(--navbar-panel-blur, 20px)) saturate(1.5) !important;
     box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
     border: 1px solid rgba(0, 0, 0, 0.06) !important;
@@ -264,7 +264,7 @@ html:not([data-wallpaper-mode="none"])
 :root.dark:not([data-wallpaper-mode="none"])
     body.wallpaper-transparent
     :is(.dropdown-content, .float-panel) {
-    background: rgba(23, 23, 23, 0.6) !important;
+    background: color-mix(in srgb, var(--float-panel-bg) 88%, transparent) !important;
     backdrop-filter: blur(var(--navbar-panel-blur, 20px)) saturate(1.5) !important;
     box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
     border: 1px solid rgba(255, 255, 255, 0.1) !important;

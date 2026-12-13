@@ -72,7 +72,7 @@ type OverlaySliderItem = {
 type TabKey = "appearance" | "wallpaper" | "effects";
 
 let hue = $state(getHue());
-const defaultHue = getDefaultHue();
+let defaultHue = $state(getDefaultHue());
 let wallpaperMode: WALLPAPER_MODE = $state(backgroundWallpaper.mode);
 const defaultWallpaperMode = backgroundWallpaper.mode;
 let fullscreenLayout: FullscreenWallpaperLayout = $state(
@@ -321,6 +321,7 @@ let hasVisibleOverlaySlider = $derived(
 
 function resetHue() {
 	hue = getDefaultHue();
+	setHue(hue);
 	requestAnimationFrame(refreshAllRangeProgress);
 }
 
@@ -625,10 +626,15 @@ onMount(() => {
 	};
 });
 
-$effect(() => {
-	if (hue || hue === 0) {
-		setHue(hue);
-	}
+onMount(() => {
+	const syncHue = () => {
+		defaultHue = getDefaultHue();
+		hue = getHue();
+		requestAnimationFrame(refreshAllRangeProgress);
+	};
+	syncHue();
+	window.addEventListener("theme-change", syncHue);
+	return () => window.removeEventListener("theme-change", syncHue);
 });
 
 $effect(() => {
@@ -702,6 +708,7 @@ $effect(() => {
 			</div>
 			<div class="hue-slider-shell w-full h-6 px-1 bg-[oklch(0.80_0.10_0)] dark:bg-[oklch(0.70_0.10_0)] rounded-md select-none">
 				<input aria-label={i18n(I18nKey.themeColor)} type="range" min="0" max="360" bind:value={hue}
+					   oninput={(event) => setHue(event.currentTarget.valueAsNumber)}
 					   class="slider" id="colorSlider" step="5" style="width: 100%">
 			</div>
 		</div>

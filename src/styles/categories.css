@@ -1,9 +1,9 @@
-/* 分类按钮基础样式 - MD3 Filled Tonal Chip 风格 */
+/* 分类筛选使用中性底色。阅读区的纯文字导航在 reading.css 中定义。 */
 .category-pill {
-  border: 1px solid color-mix(in srgb, var(--btn-content) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--chip-fill) 12%, transparent);
   border-radius: 9999px;
   color: var(--btn-content);
-  background: color-mix(in srgb, var(--btn-content) 6%, transparent);
+  background: color-mix(in srgb, var(--chip-fill) 6%, transparent);
   font-weight: 500;
   gap: 0.375rem;
 }
@@ -13,20 +13,20 @@
   opacity: 0.5;
   padding: 0.05rem 0.35rem;
   border-radius: 9999px;
-  background: color-mix(in srgb, var(--btn-content) 10%, transparent);
+  background: color-mix(in srgb, var(--chip-fill) 10%, transparent);
 }
 .category-pill[data-category-name=""] {
   color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  background: color-mix(in srgb, var(--chip-fill) 8%, transparent);
 }
 .category-pill:hover {
   color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 15%, transparent);
-  border-color: color-mix(in srgb, var(--primary) 25%, transparent);
+  background: color-mix(in srgb, var(--chip-fill) 15%, transparent);
+  border-color: color-mix(in srgb, var(--chip-fill) 25%, transparent);
 }
 .category-pill[data-active] {
-  background: var(--primary);
-  color: white;
+  background: var(--btn-regular-bg-hover);
+  color: var(--btn-content);
   border-color: transparent;
 }
 .category-pill[data-active] .pill-count {
@@ -34,26 +34,26 @@
   opacity: 0.9;
 }
 .category-pill[data-soft-active] {
-  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  background: color-mix(in srgb, var(--chip-fill) 18%, transparent);
   color: color-mix(in srgb, var(--primary) 90%, var(--btn-content));
   font-weight: 600;
 }
 .category-pill[data-soft-active]:hover {
-  background: color-mix(in srgb, var(--primary) 25%, transparent);
+  background: color-mix(in srgb, var(--chip-fill) 25%, transparent);
   color: color-mix(in srgb, var(--primary) 100%, var(--btn-content));
 }
 .category-pill[data-soft-active][data-active],
 .category-pill[data-soft-active][data-active]:hover {
-  background: color-mix(in srgb, var(--primary) 25%, transparent);
+  background: color-mix(in srgb, var(--chip-fill) 25%, transparent);
   color: color-mix(in srgb, var(--primary) 100%, var(--btn-content));
 }
 .category-pill[data-active]:hover {
-  background: var(--primary);
+  background: var(--btn-regular-bg-hover);
   opacity: 0.9;
 }
 .category-pill[data-category-name=""][data-active],
 .category-pill[data-category-name=""][data-active]:hover {
-  color: white;
+  color: var(--btn-content);
 }
 
 html.dark .category-pill {

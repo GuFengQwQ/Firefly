@@ -199,13 +199,13 @@ const postUrlPrefix = url("/posts/");
         const level = Math.min(count, 4);
         const bgStyle = count === 0
           ? 'background-color: var(--btn-plain-bg-hover)'
-          : `background-color: var(--accent-fill); opacity: ${opacityLevels[level]}`;
+          : `background-color: var(--chip-fill); opacity: ${opacityLevels[level]}`;
         // Generate tooltip text using i18n template
         const tooltip = heatmapWeekTemplate
           .replace('{month}', month + 1)
           .replace('{week}', week + 1)
           .replace('{count}', count);
-        cellsHtml += `<div class="heatmap-cell rounded-sm" style="${bgStyle}" data-tooltip="${tooltip}" data-month="${month}"></div>`;
+        cellsHtml += `<div class="heatmap-cell" style="${bgStyle}" data-tooltip="${tooltip}" data-month="${month}"></div>`;
       }
     }
     gridEl.innerHTML = cellsHtml;
@@ -366,7 +366,7 @@ const postUrlPrefix = url("/posts/");
       }
       
       if (isToday) {
-        classes.push("ring-2 ring-(--accent-fill)");
+        classes.push("font-bold text-(--btn-content) underline underline-offset-4");
       }
       
       return `
@@ -630,7 +630,7 @@ const postUrlPrefix = url("/posts/");
   /* 自定义选中日期样式 */
   :global(.calendar-day-selected) {
     background-color: var(--btn-regular-bg);
-    border-radius: 0.25rem;
+    border-radius: 0;
   }
 
   /* 热力图单元格 */
@@ -638,11 +638,11 @@ const postUrlPrefix = url("/posts/");
     cursor: pointer;
     min-width: 0;
     width: 85%;
-    aspect-ratio: 1;
+    height: 0.4rem;
     margin: auto;
     transition: box-shadow 0.15s ease;
   }
   :global(.heatmap-cell:hover) {
-    box-shadow: 0 0 1px 1.5px var(--accent-fill, oklch(0.55 0.15 250));
+    box-shadow: 0 0 0 1px var(--content-meta);
   }
 </style>

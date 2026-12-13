@@ -16,6 +16,14 @@ import { i18n } from "@/i18n/translation";
 </div>
 
 <style>
+  /* 复用回顶按钮的滚动阈值，首页以外及面板展开时始终保留入口。 */
+  :global(body.is-home .floating-controls-container:has(#back-to-top-btn.hide) #floating-music-btn:not(:has(+ #floating-music-panel:popover-open))) {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.7);
+  }
+
   :global(#floating-music-btn):has(+ #floating-music-panel:popover-open) {
     background-color: var(--btn-regular-bg-hover);
   }

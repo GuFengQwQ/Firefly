@@ -54,7 +54,7 @@ function prepareRows(links: HTMLElement[], numbered: boolean) {
 
 type Point = { x: number; top: number; bottom: number };
 
-// 相邻层级在两行交界处用三次曲线连接。曲线的 y 匀速变化，花瓣可直接按 y 求 x。
+// 相邻层级在两行交界处用三次曲线连接。曲线的 y 匀速变化，圆点可直接按 y 求 x。
 function trace(points: Point[]) {
 	let path = `M${points[0].x} 0`;
 	const folds: { left: number; right: number; y: number; r: number }[] = [];
@@ -91,10 +91,9 @@ export function mountSidebarToc(
 	if (!links.length || !track || !scroller) return () => {};
 	const indicator = part(content, ".toc-active-indicator");
 	const progress = part(track, ".toc-percent");
-	const petal = part<SVGElement>(track, ".toc-blossom");
+	const dot = part(track, ".toc-dot");
 	const trail = part<SVGPathElement>(track, ".toc-trail");
 	const thread = part<SVGPathElement>(track, ".toc-thread");
-	const gradient = part<SVGLinearGradientElement>(track, "#toc-stroke");
 
 	const rows = prepareRows(links, content.dataset.numbering !== "false");
 	const article =
@@ -219,10 +218,8 @@ export function mountSidebarToc(
 			position += delta * (1 - Math.exp(-dt / 74));
 			schedule();
 		}
-		const lean = reduce.matches ? 0 : Math.max(-24, Math.min(24, delta / 3));
-		petal.style.transform = `translate(${ribbon.xAt(position)}px, ${position}px) rotate(${lean - 18}deg)`;
+		dot.style.transform = `translate(${ribbon.xAt(position)}px, ${position}px)`;
 		trail.style.clipPath = `inset(0 0 calc(100% - ${position}px) 0)`;
-		gradient.setAttribute("y2", String(position));
 		track.classList.add("is-tracking");
 	};
 

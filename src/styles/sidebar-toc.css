@@ -3,7 +3,8 @@
     --toc-step: 15px;
     --toc-origin: 8px;
     --toc-accent: var(--btn-content);
-    --toc-highlight: color-mix(in srgb, var(--chip-fill) 9%, transparent);
+    --toc-progress: var(--primary);
+    --toc-highlight: transparent;
 
     .toc-scroll-container {
         max-height: max(9rem, 100dvh - 12rem);
@@ -50,7 +51,6 @@
         gap: 5px;
         margin-inline-start: 6px;
         padding-inline: 5px;
-        border-radius: 7px;
     }
 
     .toc-badge {
@@ -86,7 +86,7 @@
     }
     .toc-item[data-read] .toc-entry::before {
         border: 0;
-        background: #f292af;
+        background: var(--toc-progress);
     }
     .toc-item[aria-current] .toc-entry::before {
         opacity: 0;
@@ -116,8 +116,8 @@
         color: var(--toc-accent);
         opacity: 1;
     }
-    .toc-item:not([aria-current]):is(:hover, :focus-visible) .toc-entry {
-        background: var(--btn-plain-bg-hover);
+    .toc-item[aria-current] .toc-label {
+        font-weight: 700;
     }
     .toc-item:hover .toc-entry::before {
         scale: 1.55;
@@ -128,10 +128,10 @@
     .toc-active-indicator {
         background: var(--toc-highlight);
         box-shadow: none;
-        border-radius: 7px;
+        border-radius: 0;
         transition: top 260ms ease-out, left 240ms ease-out, height 180ms ease-out;
     }
-    .toc-rail, .toc-blossom {
+    .toc-rail, .toc-dot {
         position: absolute;
         inset: 0 auto auto 0;
         pointer-events: none;
@@ -145,14 +145,18 @@
     .toc-thread {
         stroke: color-mix(in srgb, var(--content-meta) 23%, transparent);
     }
-    .toc-blossom {
-        width: 13px;
-        height: 15px;
-        margin: -7.5px 0 0 -6.5px;
-        z-index: 2;
-        filter: drop-shadow(0 1px 2px rgb(212 78 123 / 28%));
+    .toc-trail {
+        stroke: var(--toc-progress);
     }
-    .is-tracking :is(.toc-rail, .toc-blossom) {
+    .toc-dot {
+        width: 8px;
+        height: 8px;
+        margin: -4px 0 0 -4px;
+        border-radius: 50%;
+        background: var(--toc-progress);
+        z-index: 2;
+    }
+    .is-tracking :is(.toc-rail, .toc-dot) {
         opacity: 1;
     }
     .toc-track:not(.is-tracking) :is(.toc-item, .toc-active-indicator) {

@@ -30,14 +30,16 @@ declare global {
 	}
 }
 
+function isDarkPalette(): boolean {
+	return (
+		typeof document !== "undefined" &&
+		document.documentElement.classList.contains("dark")
+	);
+}
+
 export function getDefaultHue(): number {
-	const fallback = "250";
-	// 检查是否在浏览器环境中
-	if (typeof document === "undefined") {
-		return Number.parseInt(fallback, 10);
-	}
-	const configCarrier = document.getElementById("config-carrier");
-	return Number.parseInt(configCarrier?.dataset.hue || fallback, 10);
+	const { hue, lightHue } = siteConfig.themeColor;
+	return isDarkPalette() ? hue : (lightHue ?? hue);
 }
 
 export function getDefaultTheme(): LIGHT_DARK_MODE {
@@ -69,7 +71,7 @@ export function getHue(): number {
 	if (typeof window === "undefined" || !window.localStorage) {
 		return getDefaultHue();
 	}
-	const stored = localStorage.getItem("hue");
+	const stored = localStorage.getItem(isDarkPalette() ? "hue" : "lightHue");
 	return stored ? Number.parseInt(stored, 10) : getDefaultHue();
 }
 
@@ -82,12 +84,12 @@ export function setHue(hue: number): void {
 	) {
 		return;
 	}
-	localStorage.setItem("hue", String(hue));
-	const r = document.querySelector(":root") as HTMLElement;
-	if (!r) {
-		return;
-	}
-	r.style.setProperty("--hue", String(hue));
+	const dark = isDarkPalette();
+	localStorage.setItem(dark ? "hue" : "lightHue", String(hue));
+	document.documentElement.style.setProperty(
+		dark ? "--dark-hue" : "--light-hue",
+		String(hue),
+	);
 }
 
 export function applyThemeToDocument(theme: LIGHT_DARK_MODE): void {
@@ -170,6 +172,7 @@ export function setTheme(theme: LIGHT_DARK_MODE): void {
 
 	// 保存到localStorage
 	localStorage.setItem("theme", theme);
+	window.dispatchEvent(new CustomEvent("theme-change"));
 
 	// 如果切换到 system 模式，需要监听系统主题变化
 	if (theme === SYSTEM_MODE) {

@@ -1,0 +1,131 @@
+/* 正文、分类与文章预览共用一条排版基线。 */
+#content-column {
+    --reading-inset: 2.25rem;
+}
+
+#category-bar {
+    width: auto;
+    margin: 0 var(--reading-inset) 0.5rem;
+    padding: 0.625rem 0;
+    background-image: linear-gradient(var(--line-color), var(--line-color));
+    background-repeat: no-repeat;
+    background-position: bottom;
+    background-size: 100% 1px;
+
+    .category-pill, .pill-count {
+        background: none;
+        border-radius: 0;
+        padding-inline: 0;
+    }
+    .category-bar-inner, .category-scroll {
+        gap: 1.25rem;
+    }
+    .category-pill {
+        color: var(--content-meta);
+        min-height: 2.25rem;
+    }
+    .category-pill:is([data-active], [data-soft-active], :hover, :focus-visible) {
+        color: var(--btn-content);
+        font-weight: 600;
+    }
+    .pill-count {
+        font-size: 0.72rem;
+        font-variant-numeric: tabular-nums;
+        opacity: 0.65;
+    }
+    .category-divider {
+        height: 1rem;
+        align-self: center;
+    }
+}
+
+#main-grid {
+    .post-reading-stats {
+        color: var(--content-meta);
+        font-variant-numeric: tabular-nums;
+        font-size: 1.125rem;
+    }
+    .post-meta-root:not(.post-meta-cover) .meta-icon {
+        width: auto;
+        height: auto;
+        background: none;
+        margin-right: 0.375rem;
+        color: var(--btn-content);
+    }
+    .post-meta-root .meta-icon svg {
+        font-size: 1.125rem;
+    }
+    .post-card-bottom-tags {
+        column-gap: 1rem;
+    }
+    .post-card-bottom-tags .tag-item {
+        background: none;
+        padding-inline: 0;
+        border-radius: 0;
+    }
+    .post-card-bottom-tags a:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.3em;
+    }
+    .list-mode .post-card-wrapper + .post-card-wrapper,
+    #post-comments {
+        border-top: 1px solid var(--line-divider);
+    }
+    .expressive-code .frame, .expressive-code pre, .license-container {
+        border-radius: 0;
+    }
+}
+
+@media (max-width: 767px) {
+    #content-column {
+        --reading-inset: 1rem;
+    }
+    #category-bar {
+        padding-block: 0.35rem;
+        margin-bottom: 1.4rem;
+
+        .category-bar-inner, .category-scroll {
+            gap: clamp(0.5rem, 3.4vw, 1.1rem);
+        }
+        .category-pill {
+            min-height: 2.75rem;
+        }
+    }
+    #main-grid {
+        #post-container {
+            padding-inline: var(--reading-inset);
+            &:not(:has(.post-meta-cover)) {
+                padding-top: 0;
+            }
+            > div:has(> .post-meta-cover) {
+                margin-inline: calc(-1 * var(--reading-inset));
+            }
+        }
+        #post-list-container {
+            margin-inline: var(--reading-inset);
+        }
+        .post-meta-root {
+            gap: 0.65rem 0.9rem;
+        }
+        .post-reading-stats {
+            margin-bottom: 0.6rem;
+        }
+        #post-container [data-pagefind-meta="title"], .post-card-title {
+            letter-spacing: 0.01em;
+            line-height: 1.4;
+        }
+        #post-container .custom-md {
+            font-size: 1.125rem;
+            line-height: 1.9;
+        }
+        #mobile-bottom-sidebar {
+            margin-inline: var(--reading-inset);
+            border-top: 1px solid var(--line-color);
+            padding-top: 1rem;
+        }
+        #mobile-bottom-sidebar a:has(.profile-avatar-image) {
+            width: 6rem;
+            margin-bottom: 0.875rem;
+        }
+    }
+}

@@ -95,3 +95,100 @@ const immersiveReadingEnabled =
     }
   }
 </style>
+
+<style is:global>
+  /* 平板保留侧边入口，宽度限制在正文右侧的留白内。 */
+  @media (min-width: 768px) and (max-width: 1199px) {
+    body:has(#post-container) .floating-controls-container {
+      right: 0.375rem;
+    }
+    body:has(#post-container) .floating-controls-container .floating-btn {
+      width: 2.625rem;
+      height: 2.625rem;
+    }
+  }
+
+  /* 手机文章页将现有操作移到底栏，避免长代码和正文被悬浮按钮遮住。 */
+  @media (max-width: 767px) {
+    body:has(#post-container):not(.immersive-reading) {
+      --reading-tools-height: calc(52px + env(safe-area-inset-bottom, 0px));
+
+      .site-footer {
+        padding-bottom: calc(var(--reading-tools-height) + 1rem);
+      }
+      .floating-controls-container {
+        inset: auto 0 0;
+        height: var(--reading-tools-height);
+        padding: 0 0.75rem env(safe-area-inset-bottom, 0px);
+        flex-direction: row;
+        gap: 0;
+        justify-content: space-evenly;
+        align-items: center;
+        pointer-events: auto;
+      }
+      .floating-controls-container::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: color-mix(in srgb, var(--page-bg) 93%, transparent);
+        border-top: 1px solid var(--line-color);
+        -webkit-backdrop-filter: blur(16px);
+        backdrop-filter: blur(16px);
+      }
+      .floating-controls-container .floating-btn {
+        width: clamp(44px, 16vw, 74px);
+        height: 48px;
+        border: 0;
+        border-radius: 0;
+        padding: 0;
+        color: var(--content-meta);
+        background: none;
+        backdrop-filter: none;
+        box-shadow: none;
+      }
+      .floating-btn svg {
+        font-size: 1.5rem;
+      }
+      .floating-btn button {
+        border-radius: 0;
+      }
+      .floating-btn.hide, #floating-toc-wrapper:has(#floating-toc-btn.hide) {
+        display: none;
+      }
+      .floating-btn:is(.toggled, :active, :focus-within),
+      #floating-music-btn:has(+ #floating-music-panel:popover-open) {
+        background: none;
+        color: var(--btn-content);
+      }
+      #floating-toc-wrapper {
+        position: static;
+      }
+      #floating-toc-panel, #floating-music-panel {
+        inset: auto 0 var(--reading-tools-height);
+        width: 100%;
+        max-width: none;
+        margin: 0;
+        border: 0;
+        border-top: 1px solid var(--line-color);
+        border-radius: 0;
+        box-shadow: 0 -12px 32px rgb(0 0 0 / 8%);
+        --card-bg-transparent: color-mix(in srgb, var(--float-panel-bg) 96%, transparent);
+        --glass-panel-opacity: 96%;
+      }
+      #floating-toc-panel :is(.toc-badge-index, .toc-active-indicator) {
+        background: none;
+        box-shadow: none;
+      }
+      #floating-toc-panel .toc-item {
+        border-radius: 0;
+      }
+      #floating-toc-panel .toc-item.visible .toc-label {
+        color: var(--btn-content);
+      }
+      #floating-music-panel {
+        padding-inline: max(1rem, 50vw - 15rem);
+      }
+    }
+  }
+</style>

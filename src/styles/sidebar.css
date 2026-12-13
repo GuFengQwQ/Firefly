@@ -1,42 +1,31 @@
 /* 侧栏保留原来的 top / sticky 分组，内部用文字层级和细线分隔。 */
-:root {
-    --sidebar-glass-opacity: 0.64;
-    --sidebar-glass-blur: 18px;
-}
-
-:is(#left-sidebar, #right-sidebar, #bottom-sidebar) > div > .card-base {
-    border-radius: 0.75rem;
-}
-
-@supports (backdrop-filter: blur(1px)) {
-    html:not(.dark) :is(#left-sidebar, #right-sidebar, #bottom-sidebar) > div > .card-base {
-        --card-bg: rgb(255 255 255 / var(--sidebar-glass-opacity));
-        --card-bg-transparent: var(--card-bg);
-        backdrop-filter: blur(var(--sidebar-glass-blur)) saturate(125%);
-        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 55%), 0 6px 24px rgb(0 0 0 / 4%);
+@media (min-width: 768px) {
+    :is(#left-sidebar, #right-sidebar) {
+        background: linear-gradient(var(--line-color), var(--line-color))
+            right center / 1px calc(100% - 2.5rem) no-repeat;
+    }
+    #right-sidebar {
+        background-position: left center;
     }
 }
 
-/* 文章页中标签和目录在视觉上共用一个面板，目录仍可单独吸顶。 */
+/* 标签和目录之间留一道短分隔线，目录仍能单独吸顶。 */
 :is(#left-sidebar, #right-sidebar):has(> .sticky > [data-id="sidebar-toc"]:not(.hidden):nth-child(1 of .card-base:not(.hidden))) {
     > div.mb-4:has(> [data-id="tags"]:not(.hidden):nth-last-child(1 of .card-base:not(.hidden))) {
-        margin-bottom: 0;
+        margin-bottom: 0.25rem;
         > [data-id="tags"] {
-            border-bottom-left-radius: 0;
-            border-bottom-right-radius: 0;
-        }
-        + .sticky > [data-id="sidebar-toc"] {
-            border-top-left-radius: 0;
-            border-top-right-radius: 0;
-            border-top: 1px solid var(--line-divider);
+            background: linear-gradient(var(--line-divider), var(--line-divider))
+                center bottom / calc(100% - 2rem) 1px no-repeat;
         }
     }
 }
 
-:is(#left-sidebar, #right-sidebar, #bottom-sidebar) {
+:is(#left-sidebar, #right-sidebar, #bottom-sidebar, #mobile-bottom-sidebar) {
     .widget-title {
         margin-left: 1rem;
-        font-size: 1rem;
+        font-size: 0.95rem;
+        letter-spacing: 0.06em;
+        margin-bottom: 0.75rem;
     }
     .widget-title::before {
         display: none;

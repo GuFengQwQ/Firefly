@@ -40,6 +40,7 @@ export type SiteConfig = {
 
 	themeColor: {
 		hue: number;
+		lightHue?: number;
 		defaultMode?: LIGHT_DARK_MODE; // 默认模式：浅色、深色或跟随系统
 	};
 

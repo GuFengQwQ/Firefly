@@ -1,0 +1,63 @@
+/* 内容区共用一张底，玻璃效果只在壁纸交界处和独立浮层采样。 */
+:root {
+    --glass-opacity: 80%;
+    --glass-blur: 16px;
+    --glass-panel-opacity: 88%;
+}
+
+#main-grid :is(.card-base, .card-base-transparent, .btn-card) {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background-color: transparent;
+}
+
+#main-grid .btn-card:hover {
+    color: var(--btn-content);
+}
+
+/* 壁纸下沿与网格仍有一段重叠。整行一起淡出，左右栏间不露出拼缝。 */
+html[data-wallpaper-mode="banner"] .content-panel::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 7rem;
+    pointer-events: none;
+    background: linear-gradient(
+        color-mix(in srgb, var(--page-bg) var(--glass-opacity), transparent),
+        var(--page-bg) 75%
+    );
+}
+
+@media (min-width: 768px) {
+    #main-grid {
+        padding-top: 1rem;
+    }
+
+    body.is-home #main-grid {
+        padding-top: 2.5rem;
+    }
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    html:not(.dark) .content-panel::before,
+    html:not(.dark) .wallpaper-transparent #main-grid :is(.card-base, .card-base-transparent, .btn-card),
+    html:not(.dark) :is(.floating-btn, .float-panel, .dropdown-content, #floating-music-panel) {
+        -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(120%);
+        backdrop-filter: blur(var(--glass-blur)) saturate(120%);
+    }
+
+    html:not(.dark) .floating-btn:not(.toggled, :hover) {
+        background-color: color-mix(in srgb, var(--card-bg) var(--glass-opacity), transparent);
+    }
+
+    html:not(.dark) :is(.float-panel, .dropdown-content, #floating-music-panel) {
+        background-color: color-mix(in srgb, var(--float-panel-bg) var(--glass-panel-opacity), transparent);
+    }
+
+    /* 导航栏使用独立伪元素，避免阻断下拉菜单的背景采样。 */
+    html:not(.dark) #navbar > div {
+        background-color: color-mix(in srgb, var(--card-bg) var(--glass-opacity), transparent);
+        --navbar-surface-blur: var(--navbar-glass-blur, var(--glass-blur));
+    }
+}

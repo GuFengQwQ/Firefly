@@ -5,23 +5,24 @@
 
 /* ===== 主题相关变量 ===== */
 :root
-  --primary: oklch(0.70 0.14 var(--hue))
+  --hue: var(--light-hue, 350)
+  --primary: oklch(0.56 0.17 var(--hue))
   --accent-fill: var(--primary)
-  --chip-fill: var(--btn-content)
-  --page-bg: oklch(0.95 0.01 var(--hue))
-  --card-bg: white
+  --chip-fill: #16171a
+  --page-bg: #fcfcfc
+  --card-bg: #fff
   --card-bg-transparent: unquote("rgb(255 255 255 / var(--card-transparent-opacity, 0.6))")
   
-  --btn-content: oklch(0.55 0.12 var(--hue))
-  --btn-regular-bg: oklch(0.95 0.025 var(--hue))
-  --btn-regular-bg-hover: oklch(0.9 0.05 var(--hue))
-  --btn-regular-bg-active: oklch(0.85 0.08 var(--hue))
+  --btn-content: oklch(0.52 0.15 var(--hue))
+  --btn-regular-bg: #f0f0f1
+  --btn-regular-bg-hover: #e8e8e9
+  --btn-regular-bg-active: #dfdfe1
   
-  --btn-plain-bg-hover: oklch(0.95 0.025 var(--hue))
-  --btn-plain-bg-active: oklch(0.98 0.01 var(--hue))
+  --btn-plain-bg-hover: rgba(0, 0, 0, 0.04)
+  --btn-plain-bg-active: rgba(0, 0, 0, 0.07)
   
-  --btn-card-bg-hover: oklch(0.98 0.005 var(--hue))
-  --btn-card-bg-active: oklch(0.9 0.03 var(--hue))
+  --btn-card-bg-hover: #f6f6f7
+  --btn-card-bg-active: #eeeef0
   
   --enter-btn-bg: var(--btn-regular-bg)
   --enter-btn-bg-hover: var(--btn-regular-bg-hover)
@@ -37,18 +38,18 @@
   
   --inline-code-bg: var(--btn-regular-bg)
   --inline-code-color: var(--btn-content)
-  --muted: oklch(0.93 0.015 var(--hue))
+  --muted: #ededee
   --selection-bg: oklch(0.90 0.05 var(--hue))
-  --codeblock-bg: oklch(0.17 0.015 var(--hue))
-  --codeblock-topbar-bg: oklch(0.3 0.02 var(--hue))
+  --codeblock-bg: #1c1c1e
+  --codeblock-topbar-bg: #2c2c2f
   
   --license-block-bg: rgba(0, 0, 0, 0.03)
   
-  --link-underline: oklch(0.93 0.04 var(--hue))
-  --link-hover: oklch(0.95 0.025 var(--hue))
-  --link-active: oklch(0.90 0.05 var(--hue))
+  --link-underline: #d5d5d6
+  --link-hover: var(--btn-plain-bg-hover)
+  --link-active: var(--btn-plain-bg-active)
   
-  --float-panel-bg: white
+  --float-panel-bg: #fff
   
   --scrollbar-bg-light: rgba(0, 0, 0, 0.4)
   --scrollbar-bg-hover-light: rgba(0, 0, 0, 0.5)
@@ -72,15 +73,15 @@
   --admonitions-color-caution: oklch(0.6 0.2 25)
   
   /* TOC相关变量 */
-  --toc-badge-bg: oklch(0.9 0.045 var(--hue))
-  --toc-btn-hover: oklch(0.92 0.05 var(--hue))
-  --toc-btn-active: oklch(0.90 0.06 var(--hue))
-  --toc-indicator-bg: oklch(0.92 0.015 var(--hue))
+  --toc-badge-bg: var(--btn-regular-bg)
+  --toc-btn-hover: var(--btn-plain-bg-hover)
+  --toc-btn-active: var(--btn-plain-bg-active)
+  --toc-indicator-bg: var(--btn-regular-bg)
   --toc-width: calc((100vw - var(--page-width)) / 2 - 1rem)
-  --toc-item-active: oklch(0.70 0.13 var(--hue))
+  --toc-item-active: var(--btn-regular-bg-hover)
 
   /* Live2D 消息框变量 */
-  --l2d-msg-bg: oklch(0.7 0.14 var(--hue))
+  --l2d-msg-bg: #303034
 
   /* 主题色选择条渐变 */
   --color-selection-bar: linear-gradient(to right, oklch(0.80 0.10 0), oklch(0.80 0.10 30), oklch(0.80 0.10 60), oklch(0.80 0.10 90), oklch(0.80 0.10 120), oklch(0.80 0.10 150), oklch(0.80 0.10 180), oklch(0.80 0.10 210), oklch(0.80 0.10 240), oklch(0.80 0.10 270), oklch(0.80 0.10 300), oklch(0.80 0.10 330), oklch(0.80 0.10 360))
@@ -91,46 +92,47 @@
 
 /* 暗色主题变量 */
 :root.dark
+  --hue: var(--dark-hue, 250)
   --primary: oklch(0.75 0.14 var(--hue))
-  --accent-fill: #bcbcbc
-  --chip-fill: #fff
+  --accent-fill: var(--primary)
+  --chip-fill: #e5e5e5
   --radius-large: 0.8rem
-  --page-bg: #141414
-  --card-bg: #202020
-  --card-bg-transparent: unquote("rgb(32 32 32 / var(--card-transparent-opacity, 0.6))")
+  --page-bg: #101113
+  --card-bg: #191a1d
+  --card-bg-transparent: unquote("rgb(25 26 29 / var(--card-transparent-opacity, 0.6))")
 
   /* 导航栏玻璃高光与发丝线（暗色） */
   --navbar-glass-highlight: rgba(255, 255, 255, 0.06)
   --navbar-glass-hairline: rgba(255, 255, 255, 0.10)
 
   --btn-content: oklch(0.75 0.1 var(--hue))
-  --btn-regular-bg: #303030
-  --btn-regular-bg-hover: #393939
-  --btn-regular-bg-active: #444
+  --btn-regular-bg: #26272a
+  --btn-regular-bg-hover: #303135
+  --btn-regular-bg-active: #393a3e
   
   --btn-plain-bg-hover: rgba(255, 255, 255, 0.06)
   --btn-plain-bg-active: rgba(255, 255, 255, 0.10)
   
-  --btn-card-bg-hover: #282828
-  --btn-card-bg-active: #303030
+  --btn-card-bg-hover: #222326
+  --btn-card-bg-active: #2a2b2e
   
   --line-divider: rgba(255, 255, 255, 0.08)
   --line-color: rgba(255, 255, 255, 0.1)
   --meta-divider: rgba(255, 255, 255, 0.2)
   --content-meta: rgba(255, 255, 255, 0.6)
   
-  --muted: #292929
-  --selection-bg: #494949
-  --codeblock-bg: #181818
-  --codeblock-topbar-bg: #202020
+  --muted: #25262a
+  --selection-bg: #284d76
+  --codeblock-bg: #151619
+  --codeblock-topbar-bg: #202124
   
   --license-block-bg: var(--codeblock-bg)
   
-  --link-underline: #505050
-  --link-hover: #363636
-  --link-active: #414141
+  --link-underline: #545559
+  --link-hover: var(--btn-plain-bg-hover)
+  --link-active: var(--btn-plain-bg-active)
   
-  --float-panel-bg: #242424
+  --float-panel-bg: #1c1d20
   
   --scrollbar-bg: var(--scrollbar-bg-dark)
   --scrollbar-bg-hover: var(--scrollbar-bg-hover-dark)
@@ -149,11 +151,11 @@
   --toc-badge-bg: var(--btn-regular-bg)
   --toc-btn-hover: var(--btn-plain-bg-hover)
   --toc-btn-active: var(--btn-plain-bg-active)
-  --toc-indicator-bg: #383838
-  --toc-item-active: #404040
+  --toc-indicator-bg: var(--btn-regular-bg)
+  --toc-item-active: var(--btn-regular-bg-hover)
 
   /* Live2D 消息框变量 - 暗色主题 */
-  --l2d-msg-bg: #353535
+  --l2d-msg-bg: #26272a
 
   /* 主题色选择条渐变 - 暗色主题 */
   --color-selection-bar: linear-gradient(to right, oklch(0.70 0.10 0), oklch(0.70 0.10 30), oklch(0.70 0.10 60), oklch(0.70 0.10 90), oklch(0.70 0.10 120), oklch(0.70 0.10 150), oklch(0.70 0.10 180), oklch(0.70 0.10 210), oklch(0.70 0.10 240), oklch(0.70 0.10 270), oklch(0.70 0.10 300), oklch(0.70 0.10 330), oklch(0.70 0.10 360))
