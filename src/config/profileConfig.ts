@@ -27,12 +27,12 @@ export const profileConfig: ProfileConfig = {
 			url: "https://github.com/GuFengQwQ",
 			showName: true,
 		},
-		{
-			name: "126mail",
-			icon: "material-symbols:mail",
-			url: "mailto:jmx18367898050@126.com",
-			showName: true,
-		},
+		// {
+		// 	name: "126mail",
+		// 	icon: "material-symbols:mail",
+		// 	url: "mailto:jmx18367898050@126.com",
+		// 	showName: true,
+		// },
 		{
 			name: "Gmail",
 			icon: "thesvg-color:gmail",
@@ -51,11 +51,11 @@ export const profileConfig: ProfileConfig = {
 			url: "/rss/",
 			showName: true,
 		},
-		{
-			name: "Atom订阅",
-			icon: "fa7-solid:atom",
-			url: "/atom/",
-			showName: true,
-		},
+		// {
+		// 	name: "Atom订阅",
+		// 	icon: "fa7-solid:atom",
+		// 	url: "/atom/",
+		// 	showName: true,
+		// },
 	],
 };
