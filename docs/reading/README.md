@@ -54,7 +54,11 @@ specificConfig: {
 
 ## 文章封面与归档日历
 
-列表封面参考 [Symb0x76 的博客](https://blog.symb0x76.top/)。在 [PostCard.astro](../../src/components/layout/PostCard.astro) 里，`coverWidth` 控制桌面列表的封面占比，默认 `46%`。图片贴住卡片外沿，靠文字的一侧用 `clip-path` 斜切。手机网格把封面放在标题上方。文章详情页在 [文章模板](../../src/pages/posts/%5B...slug%5D.astro) 中单独控制封面，图片铺满卡片，正文仍保留阅读边距。
+列表封面参考 [Symb0x76 的博客](https://blog.symb0x76.top/)。在 [PostCard.astro](../../src/components/layout/PostCard.astro) 里，`coverWidth` 控制桌面列表的封面占比，默认 `46%`。图片贴住卡片外沿，靠文字的一侧用 `clip-path` 斜切。手机网格把封面放在标题上方。
+
+[文章模板](../../src/pages/posts/%5B...slug%5D.astro) 将封面放在卡片顶部，按原始比例铺满宽度。下方依次是标题、日期、分类、标签、字数和阅读时长，窄屏自动换行。[coverImageConfig.ts](../../src/config/coverImageConfig.ts) 的 `enableInPost` 控制封面显示。若希望把标题叠在图片上，可以打开 `enableInPostOverlay`。
+
+友链、Bilibili、关于我三个页面在 [MainGridLayout](../../src/layouts/MainGridLayout.astro) 上设置了 `hideCategoryBar`，隐藏含有归档与分类入口的横栏。新增页面也可以使用 `<MainGridLayout hideCategoryBar>`。其他页面仍遵循全站的 `siteConfig.categoryBar` 设置。
 
 [sidebarConfig.ts](../../src/config/sidebarConfig.ts) 里的日历配置为 `archiveOnly: true`。右侧栏可见时，日历仅出现在 `/archive/` 和该页的分类、标签筛选结果中。离开归档后，若右栏没有其他可见组件，列表会占用腾出的宽度。其他小组件也能使用这个选项。删除该选项即可恢复原来的显示规则。
 
@@ -68,7 +72,7 @@ showInSidebar: false,
 showInNavbar: false,
 ```
 
-右下角默认只显示省略号。展开后，关闭键上方从下往上是回到顶部、音乐播放器，再往上是当前页面可用的主页、评论、目录等按钮。切换页面、点击菜单外或执行回顶都会收起菜单。
+页面顶部隐藏悬浮菜单。向下滚动超过 8px 后，右下角的省略号在 220ms 内淡入，开启减少动态效果时直接显示。展开后，关闭键上方从下往上是回到顶部、音乐播放器，再往上是当前页面可用的主页、评论、目录等按钮。切换页面、点击菜单外或滚回顶部都会收起菜单。
 
 点击音符打开播放器，再次点击或按 Esc 收起。面板打开时按两次 Esc 可依次关闭面板和菜单。收起不暂停音乐。入口使用浏览器原生 Popover，播放状态由现有的 `MusicManager` 统一维护。要恢复侧栏入口，可关闭 `showFloatingPlayer`，打开 `showInSidebar`，并在侧栏配置里启用 `music` 组件。
 
@@ -91,7 +95,7 @@ showInNavbar: false,
 | 参数 | 默认值 | 修改位置 |
 | --- | --- | --- |
 | `--theme-reveal-duration` | `640ms` | 在全局 `:root` 下设置 |
-| 日间 / 夜间文章标题色相 | `350` / `250` | [siteConfig.ts](../../src/config/siteConfig.ts) 中的 `themeColor.lightHue` / `themeColor.hue` |
+| 日间 / 夜间主题色相 | `2` / `250` | [siteConfig.ts](../../src/config/siteConfig.ts) 中的 `themeColor.lightHue` / `themeColor.hue` |
 | 日间页面、卡片 | `#f7f7f7`、白色 | [variables.styl](../../src/styles/variables.styl) 的 `:root` |
 | `--card-shadow` | 两层中性阴影 | [surfaces.css](../../src/styles/surfaces.css) 中的 `:root` 和 `:root.dark` |
 | `--glass-opacity` / `--glass-blur` | `80%` / `16px` | [surfaces.css](../../src/styles/surfaces.css) 控制日间卡片 |
@@ -100,7 +104,7 @@ showInNavbar: false,
 | `--sidebar-glass-blur` | `18px` | [sidebar.css](../../src/styles/sidebar.css) |
 | 夜间页面、卡片、浮层 | `#121212`、`#1e1e1e`、`#222222` | [variables.styl](../../src/styles/variables.styl) 的 `:root.dark` |
 
-列表、归档和正文卡片中的文章标题使用 `.article-title`，颜色取自 `--article-title-color`。日间为粉色，夜间为蓝色。壁纸上的大标题保留白色以保证对比度。默认关闭 `card.followTheme`，让卡片保持中性色。
+`--theme-accent` 日间为樱花粉，夜间为蓝色。友链页图标、Bilibili 页图标与标题、统计数字和关于我页的一级标题均使用该变量。列表、归档和正文卡片的文章标题通过 `--article-title-color` 引用它，也可独立调整。壁纸上的大标题保留白色以保证对比度。默认关闭 `card.followTheme`，让卡片保持中性色。
 
 新组件可复用 `card-base` 或 `float-panel`。日间只在外层面板加毛玻璃，正文和代码保持清晰。标签和目录相邻时以细线分隔，滚动后目录仍能吸顶。文字和图标可使用 `--primary`、`--btn-content`，底色使用 `--card-bg`、`--btn-regular-bg`，进度条使用 `--accent-fill`。开启显示设置面板后，色相滑块只修改当前模式，日间偏好保存到 `lightHue`，夜间沿用 `hue`。
 

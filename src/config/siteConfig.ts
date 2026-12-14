@@ -70,7 +70,7 @@ export const siteConfig: SiteConfig = {
 	themeColor: {
 		// 夜间与日间的默认色相，范围从 0 到 360。未设置 lightHue 时两者共用 hue。
 		hue: 250,
-		lightHue: 350,
+		lightHue: 2,
 		// 默认模式："light" 亮色，"dark" 暗色，"system" 跟随系统
 		defaultMode: "system",
 	},

@@ -44,7 +44,7 @@ const description =
 	friendsPageConfig.description || i18n(I18nKey.friendsDescription);
 ---
 
-<MainGridLayout title={title} description={description}>
+<MainGridLayout hideCategoryBar title={title} description={description}>
   <div
     class="flex w-full rounded-(--radius-large) overflow-hidden relative min-h-32"
   >
@@ -52,7 +52,7 @@ const description =
       <!-- 页面标题和描述 -->
       <div class="mb-4">
         <div class="page-heading">
-          <div class="page-icon" aria-hidden="true">
+          <div class="page-icon page-icon-accent" aria-hidden="true">
             <Icon name="material-symbols:group" />
           </div>
           <div>
@@ -69,7 +69,7 @@ const description =
             <div class="relative mb-3">
               <Icon
                 name="material-symbols:search"
-                class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-neutral-500 text-lg pointer-events-none"
+                class="absolute left-3 top-1/2 -translate-y-1/2 text-(--theme-accent) text-lg pointer-events-none"
               />
               <input
                 type="text"
@@ -123,7 +123,7 @@ const description =
               {/* 外部链接图标 - 固定在卡片右上角 */}
               <Icon
                 name="material-symbols:arrow-outward-rounded"
-                class="absolute top-3 right-3 text-(--primary) text-lg opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-300"
+                class="absolute top-3 right-3 text-(--theme-accent) text-lg opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-300"
               />
 
               {/* 头像 */}

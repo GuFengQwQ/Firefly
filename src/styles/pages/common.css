@@ -96,6 +96,16 @@
 	color: rgb(255 255 255 / 90%);
 }
 
+/* 仅显式选用的页头使用主题色，保留中性色图标底座。 */
+.page-heading .page-icon-accent {
+	background: var(--btn-regular-bg);
+}
+
+:root .page-heading .page-icon-accent,
+:root .page-heading h2.page-title-accent {
+	color: var(--theme-accent);
+}
+
 @media (max-width: 640px) {
 	.page-header {
 		padding: 1.25rem;

@@ -308,53 +308,19 @@ const seriesData = await getSeriesPosts(entry);
         )
       }
 
-      <!-- word count and reading time -->
       {
-        !usePostCoverOverlay && (
-          <div
-            class="flex flex-row text-black/30 dark:text-white/30 gap-5 mb-3 transition onload-animation"
-          >
-            <div class="flex flex-row items-center">
-              <div
-                class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"
-              >
-                <Icon name="material-symbols:notes-rounded" />
-              </div>
-              <div class="text-sm">
-                {remarkPluginFrontmatter.words}
-                {" " + i18n(I18nKey.wordsCount)}
-              </div>
-            </div>
-            <div class="flex flex-row items-center">
-              <div
-                class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"
-              >
-                <Icon name="material-symbols:schedule-outline-rounded" />
-              </div>
-              <div class="text-sm">
-                {remarkPluginFrontmatter.minutes}
-                {
-                  " " +
-                    i18n(
-                      remarkPluginFrontmatter.minutes === 1
-                        ? I18nKey.minuteCount
-                        : I18nKey.minutesCount
-                    )
-                }
-              </div>
-            </div>
-            {entry.data.password && (
-              <div class="flex flex-row items-center">
-                <div
-                  class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"
-                >
-                  <Icon name="material-symbols:lock-outline" />
-                </div>
-                <div class="text-sm">
-                  {i18n(I18nKey.postEncrypted)}
-                </div>
-              </div>
-            )}
+        showPostCover && !usePostCoverOverlay && processedImage && (
+          <div class="-mx-6 md:-mx-9 -mt-6 mb-6">
+            <CoverImage
+              id="post-cover"
+              src={processedImage}
+              basePath={getFileDirFromPath(entry.filePath || "")}
+              alt={entry.data.title}
+              class="onload-animation"
+              preview={false}
+              naturalHeight
+              apiUrls={apiUrls}
+            />
           </div>
         )
       }
@@ -381,6 +347,11 @@ const seriesData = await getSeriesPosts(entry);
           <div class="onload-animation">
             <PostMetadata
               className="mb-5"
+              showWords
+              showReadingTime
+              words={remarkPluginFrontmatter.words}
+              minutes={remarkPluginFrontmatter.minutes}
+              password={!!entry.data.password}
               published={entry.data.published}
               updated={entry.data.updated}
               tags={entry.data.tags}
@@ -403,23 +374,6 @@ const seriesData = await getSeriesPosts(entry);
             posts={seriesData.posts}
             currentPostId={entry.id}
           />
-        )
-      }
-
-      {
-        showPostCover && !usePostCoverOverlay && processedImage && (
-          <div class="mt-4 -mx-6 md:-mx-9">
-            <CoverImage
-              id="post-cover"
-              src={processedImage}
-              basePath={getFileDirFromPath(entry.filePath || "")}
-              alt={entry.data.title}
-              class="mb-8 onload-animation"
-              preview={false}
-              naturalHeight
-              apiUrls={apiUrls}
-            />
-          </div>
         )
       }
 

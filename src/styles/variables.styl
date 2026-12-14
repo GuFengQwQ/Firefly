@@ -5,8 +5,9 @@
 
 /* ===== 主题相关变量 ===== */
 :root
-  --hue: var(--light-hue, 350)
-  --article-title-color: oklch(0.57 0.175 var(--hue))
+  --hue: var(--light-hue, 2)
+  --theme-accent: oklch(0.68 0.132 var(--hue))
+  --article-title-color: var(--theme-accent)
   --primary: #424242
   --accent-fill: var(--primary)
   --chip-fill: #161616
@@ -94,7 +95,7 @@
 /* 暗色主题变量 */
 :root.dark
   --hue: var(--dark-hue, 250)
-  --article-title-color: oklch(0.76 0.13 var(--hue))
+  --theme-accent: oklch(0.76 0.13 var(--hue))
   --primary: #dedede
   --accent-fill: var(--primary)
   --chip-fill: #e5e5e5

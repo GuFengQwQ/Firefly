@@ -36,6 +36,7 @@ interface Props {
 	ogImageHeight?: number;
 	ogImageAlt?: string;
 	postCategory?: string;
+	hideCategoryBar?: boolean;
 	headings?: MarkdownHeading[];
 	encrypted?: boolean;
 	bannerPostMeta?: {
@@ -62,6 +63,7 @@ const {
 	ogImageHeight,
 	ogImageAlt,
 	postCategory,
+	hideCategoryBar = false,
 	headings = [],
 	encrypted = false,
 	bannerPostMeta,
@@ -129,12 +131,13 @@ const {
                     
             {/* 主内容区包装器 - 包含静态栏位和swup容器，作为单个grid item */}
             <div id="content-column" class={staticBarClass}>
-                {/* 分类导航栏 - 全站渲染并显示 */}
+                {/* 分类栏跨页保留，显示状态由下方 Swup 容器决定。 */}
                 {shouldRenderCategoryBar && <div id="category-bar-wrapper"><CategoryBar currentPostCategory={postCategory} /></div>}
                 {/* 主内容区 - 始终渲染，确保 Swup 容器存在 */}
                 <main
                     id="swup-container"
                     class="transition-main"
+                    data-hide-category-bar={hideCategoryBar ? "" : undefined}
                     data-current-post-category={postCategory || ""}
                 >
                 {/* 为每个页面提供一个隐藏的h1标题，用于SEO和可访问性 */}
