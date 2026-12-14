@@ -45,6 +45,8 @@ const immersiveReadingEnabled =
 </div>
 
 <script>
+  import { BANNER_HEIGHT } from "@/constants/constants";
+
   // Swup 保留菜单和播放器，但会替换浮动目录，且可能再次执行脚本。
   function setupFloatingControls() {
     const trigger = document.querySelector<HTMLButtonElement>("#floating-more-btn");
@@ -62,13 +64,16 @@ const immersiveReadingEnabled =
       trigger.ariaExpanded = "false";
     };
 
-    // 与导航栏阴影一样保留 8px 的滚动容差，避免触屏回弹时反复显隐。
+    // 复用原回顶按钮的阈值。短页面滚不到该位置时仍可打开菜单。
     const syncVisibility = () => {
-      const visible = window.scrollY > 8;
+      const threshold = window.innerHeight * (BANNER_HEIGHT / 100);
+      const visible = window.scrollY > threshold ||
+        (window.scrollY > 8 && document.documentElement.scrollHeight <= window.innerHeight + threshold);
       trigger.toggleAttribute("data-visible", visible);
       if (!visible) collapse();
     };
     window.addEventListener("scroll", syncVisibility, { passive: true });
+    window.addEventListener("resize", syncVisibility);
     window.addEventListener("pageshow", syncVisibility);
     syncVisibility();
 
@@ -140,15 +145,30 @@ const immersiveReadingEnabled =
     pointer-events: auto;
   }
   #floating-more-btn {
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
     cursor: pointer;
     font-size: 1.65rem;
   }
+  #floating-more-btn :global(svg) {
+    flex-shrink: 0;
+  }
   #floating-more-btn:not([data-visible]) {
+    width: 0;
+    height: 0;
+    border-width: 0;
+    transform: scale(0.5);
     visibility: hidden;
     opacity: 0;
     pointer-events: none;
+  }
+  #floating-more-btn:not([data-visible]) :global(svg) {
+    opacity: 0;
   }
   #floating-more-btn:hover, #floating-actions :global(.floating-btn:hover) {
     background: var(--btn-card-bg-hover);
@@ -172,8 +192,17 @@ const immersiveReadingEnabled =
     max-height: calc(min(var(--floating-toc-max-h), var(--panel-height)) - 1.5rem);
   }
   @media (prefers-reduced-motion: no-preference) {
+    /* 和 FloatingButton 的 .hide 一致，按钮先展开，图标稍后出现。 */
     #floating-more-btn {
-      transition: opacity 220ms ease, visibility 220ms, background-color 180ms;
+      transition-property: width, height, border-width, transform, opacity, visibility, background-color;
+      transition-duration: 300ms;
+      transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    #floating-more-btn :global(svg) {
+      transition: opacity 200ms ease 100ms;
+    }
+    #floating-more-btn:not([data-visible]) :global(svg) {
+      transition: opacity 100ms ease;
     }
     #floating-more-btn[aria-expanded="true"] + #floating-actions :global(.floating-btn) {
       animation: reveal-action 180ms ease-out;
