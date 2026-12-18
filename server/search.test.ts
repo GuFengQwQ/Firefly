@@ -4,6 +4,8 @@ import { test } from "node:test";
 import express from "express";
 import type { Post } from "../src/components/studio/client.ts";
 import { createHighlighter } from "../src/utils/search.ts";
+import { HttpError } from "./context.ts";
+import { ipLimit } from "./ip-limit.ts";
 import { installSearch } from "./search.ts";
 
 const post: Post = {
@@ -64,4 +66,20 @@ test("highlights literal punctuation and escapes HTML from both matches and cont
 		highlight("<script> c++ & .* </script>"),
 		"<mark>&lt;script&gt;</mark> <mark>c++</mark> &amp; <mark>.*</mark> &lt;/script&gt;",
 	);
+});
+
+test("public search and comment budgets are independent and expire", (t) => {
+	t.mock.timers.enable({ apis: ["Date"], now: 0 });
+	const search = ipLimit(2, 1000);
+	const comment = ipLimit(1, 1000);
+	search("reader");
+	search("reader");
+	assert.throws(
+		() => search("reader"),
+		(err) => err instanceof HttpError && err.status === 429,
+	);
+	comment("reader");
+	search("other");
+	t.mock.timers.tick(1000);
+	search("reader");
 });

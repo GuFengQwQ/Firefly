@@ -49,12 +49,16 @@ export function secureApi(
 		)
 			throw new HttpError(404, "接口不存在");
 		res.set("Cache-Control", "no-store");
+		if (onConsole) res.set("Cross-Origin-Resource-Policy", "same-origin");
+		const write = !["GET", "HEAD"].includes(req.method);
 		if (
-			!["GET", "HEAD"].includes(req.method) &&
-			(req.headers.origin !== expected.origin ||
+			(write || onConsole) &&
+			((write && !req.headers.origin) ||
+				(req.headers.origin !== undefined &&
+					req.headers.origin !== expected.origin) ||
 				req.get("Sec-Fetch-Site") === "cross-site")
 		)
-			throw new HttpError(403, "请从本站提交请求");
+			throw new HttpError(403, "请从本站访问接口");
 		next();
 	});
 	admin.get("/session", (req, res) => {

@@ -49,8 +49,16 @@ app.get("/api/health", (_req, res) => {
 	res.json({ ok: true });
 });
 app.use(route);
-app.use("/api/public", express.json({ limit: "16kb" }));
-app.use("/api/admin/login", express.json({ limit: "12kb" }));
+// Bound the time spent receiving JSON independently of authenticated media streams.
+app.use("/api", (req, _res, next) => {
+	if (!req.complete && req.is("application/json")) {
+		const timer = setTimeout(() => req.destroy(), 60_000).unref();
+		req.once("close", () => clearTimeout(timer));
+	}
+	next();
+});
+app.use("/api/public", express.json({ limit: "16kb", inflate: false }));
+app.use("/api/admin/login", express.json({ limit: "12kb", inflate: false }));
 secureApi(
 	app,
 	admin,
@@ -61,7 +69,7 @@ secureApi(
 	challenge,
 );
 delete process.env.FIREFLY_PASSWORD;
-admin.use(express.json({ limit: "3mb" }));
+admin.use(express.json({ limit: "3mb", inflate: false }));
 const pageCache = createPageCache(origin);
 admin.use(pageCache.invalidate);
 
@@ -127,6 +135,7 @@ const server = app.listen(port, host, () =>
 // Slow uploads can make progress for longer than Node’s default request deadline.
 // Keep the header deadline and close inactive sockets, including stalled uploads.
 server.requestTimeout = 0;
+server.headersTimeout = 15_000;
 server.setTimeout(120_000);
 for (const signal of ["SIGTERM", "SIGINT"]) {
 	process.once(signal, () =>
