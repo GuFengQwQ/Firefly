@@ -1,5 +1,6 @@
 import { statfsSync } from "node:fs";
 import { cpus, freemem, platform, totalmem } from "node:os";
+import type { StatementSync } from "node:sqlite";
 import type { Settings, Status } from "../src/components/studio/client.ts";
 import { announcementConfig } from "../src/config/announcementConfig.ts";
 import { backgroundWallpaper } from "../src/config/backgroundWallpaper.ts";
@@ -301,19 +302,29 @@ export function installSettings({
 	};
 	setInterval(sample, 1000).unref();
 	const cores = cpus().length;
+	// Other modules register their tables after settings, before the first request.
+	let totals: StatementSync | undefined;
 	admin.get("/status", (_req, res) => {
-		const count = (sql: string) =>
-			Number(db.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).get()?.n);
+		totals ??= db.prepare(`SELECT
+			(SELECT COUNT(*) FROM posts WHERE draft=0) AS posts,
+			(SELECT COUNT(*) FROM posts WHERE draft=1) AS drafts,
+			(SELECT COUNT(*) FROM comments WHERE status='visible') AS comments,
+			(SELECT COUNT(*) FROM comments WHERE status='pending') AS pending,
+			(SELECT COUNT(*) FROM comments WHERE status='spam') AS spam,
+			(SELECT COUNT(*) FROM friends WHERE enabled=1) AS friends,
+			(SELECT COUNT(*) FROM media) AS media`);
+		const counts = totals.get();
+		if (!counts) throw new HttpError(503, "无法读取站点统计");
 		const disk = statfsSync(dataDir);
 		const snapshot: Status = {
 			title: current.title,
-			posts: count("posts WHERE draft=0"),
-			drafts: count("posts WHERE draft=1"),
-			comments: count("comments WHERE status='visible'"),
-			pending: count("comments WHERE status='pending'"),
-			spam: count("comments WHERE status='spam'"),
-			friends: count("friends WHERE enabled=1"),
-			media: count("media"),
+			posts: Number(counts.posts),
+			drafts: Number(counts.drafts),
+			comments: Number(counts.comments),
+			pending: Number(counts.pending),
+			spam: Number(counts.spam),
+			friends: Number(counts.friends),
+			media: Number(counts.media),
 			cpu: usage,
 			cores,
 			memTotal: totalmem(),

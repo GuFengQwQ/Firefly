@@ -26,7 +26,7 @@ import {
 	qualities,
 } from "./display";
 import ImageLibrary from "./ImageLibrary.svelte";
-import { changeSound, levels, sound } from "./login-audio";
+import { changeSound, desktopAudio, levels, sound } from "./login-audio";
 import { artworkFolders } from "./media-types";
 import { friendCard, namecard } from "./namecards";
 import type { Friend } from "./social";
@@ -156,7 +156,7 @@ onDestroy(() => {
 			<button type="button" onclick={() => setLogin(null)}>跟随后台</button>
 		</div>
 	{/if}
-	{#if !login}
+	{#if !login && desktopAudio}
 		<h2 class="config-heading">声音</h2>
 		<div class="config-item">
 			<span>开启声音<small>仅此浏览器，即时生效</small></span>

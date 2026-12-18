@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import type { Post } from "../src/components/studio/client.ts";
+import { ipLimit } from "./ip-limit.ts";
 
 const PAGE_SIZE = 20;
 
@@ -63,6 +64,7 @@ function match(post: Post, terms: string[]) {
 }
 
 export function installSearch(app: Express, posts: () => Post[]) {
+	const checkLimit = ipLimit(60, 10_000);
 	app.get("/api/public/search", (req, res) => {
 		res.set("Cache-Control", "no-store");
 		const { q, offset = "0" } = req.query;
@@ -80,6 +82,7 @@ export function installSearch(app: Express, posts: () => Post[]) {
 			res.json({ total: 0, results: [] });
 			return;
 		}
+		checkLimit(req.ip ?? "");
 		// Use the current published set on each request. Stable sorting preserves
 		// pinned/date order for equally relevant results.
 		const hits = posts()

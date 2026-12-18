@@ -1,9 +1,13 @@
 <script lang="ts">
 import {
+	ChevronDown,
 	Clipboard,
 	Download,
+	FileArchive,
+	FileAudio,
 	FileCode,
 	FileText,
+	FileVideo,
 	Folder,
 	FolderOpen,
 	FolderPlus,
@@ -24,7 +28,9 @@ import {
 	mediaAccept,
 } from "./media-types";
 import { blogUrl } from "./urls";
+import "./media-wiki.css";
 
+const mobile = document.documentElement.dataset.device === "mobile";
 const {
 	mode,
 	initialFolder,
@@ -53,6 +59,10 @@ let createDialog: HTMLDialogElement;
 let previewDialog: HTMLDialogElement;
 let picker = $state<HTMLInputElement>();
 let folderList: HTMLDivElement;
+let navigation: HTMLElement;
+let folderButton = $state<HTMLButtonElement>();
+let folderOpen = $state(false);
+let fileList = $state<HTMLDivElement>();
 let name = $state("");
 let error = $state("");
 let saving = $state(false);
@@ -60,6 +70,53 @@ let selected = $state<FileMedia>();
 let previewText = $state("");
 let removing = $state(false);
 let requestId = 0;
+
+function gigabytes(bytes: number) {
+	return (bytes / 1024 ** 3).toLocaleString("en-US", {
+		maximumFractionDigits: 1,
+		useGrouping: false,
+	}) + "G";
+}
+
+function fileIcon(name: string) {
+	if (/\.(zip|rar|7z|tar|gz|xz|bz2)$/i.test(name)) return FileArchive;
+	if (/\.(mp4|webm|mov)$/i.test(name)) return FileVideo;
+	if (/\.(mp3|wav|ogg|flac)$/i.test(name)) return FileAudio;
+	if (/\.(c|cpp|cc|h|hpp|py|rs|go|java|js|ts|sh|json|yml|yaml|toml|xml|css|diff|patch)$/i.test(name)) return FileCode;
+	return FileText;
+}
+
+// Keep this disclosure on the same transformed plane as the watch.
+async function toggleFolders(open: boolean) {
+	folderOpen = open;
+	await tick();
+	if (open) {
+		const active = folderList.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+		active?.focus({ preventScroll: true });
+		active?.scrollIntoView({ block: "nearest" });
+	} else {
+		folderButton?.focus({ preventScroll: true });
+	}
+}
+
+function dismissFolders(event: Event) {
+	if (!folderOpen || !(event.target instanceof Node)) return;
+	if (!navigation.contains(event.target) && !folderButton?.contains(event.target))
+		folderOpen = false;
+}
+
+function folderKey(event: KeyboardEvent) {
+	if (!folderOpen) return;
+	if (event.key === "Escape") {
+		event.preventDefault();
+		void toggleFolders(false);
+	} else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+		event.preventDefault();
+		const buttons = [...folderList.querySelectorAll("button")];
+		const next = buttons.indexOf(document.activeElement as HTMLButtonElement) + (event.key === "ArrowUp" ? -1 : 1);
+		buttons.at(next % buttons.length)?.focus();
+	}
+}
 
 function formatBytes(bytes: number) {
 	if (bytes < 1024) return `${bytes} B`;
@@ -92,6 +149,7 @@ async function load(kind: MediaKind, folder?: string) {
 }
 
 function chooseFolder(folder: string) {
+	if (folderOpen) void toggleFolders(false);
 	failures = [];
 	void load(mode, folder);
 }
@@ -116,9 +174,8 @@ async function createFolder(event: SubmitEvent) {
 		await load(mode, result.folder);
 		await tick();
 		if (folderList?.closest(".watch-module")) {
-			folderList
-				.querySelector('[aria-pressed="true"]')
-				?.scrollIntoView({ block: "nearest", inline: "nearest" });
+			const active = folderList.querySelector<HTMLElement>('[aria-pressed="true"]');
+			active?.scrollIntoView({ block: "nearest", inline: "nearest" });
 		}
 	} catch (err) {
 		error = message(err);
@@ -248,16 +305,40 @@ async function remove(item: FileMedia) {
 }
 </script>
 
-<div class="library" class:picker={!!onPick}>
-	<nav class="folders panel" class:many={data.folders.length > 3} aria-label="媒体文件夹">
+<svelte:window onpointerdown={dismissFolders} onfocusin={dismissFolders} onkeydowncapture={folderKey} onresize={() => folderOpen = false} />
+
+{#snippet search()}
+	<label class="search">
+		{#if mobile}<Search size={16} />{:else}<i aria-hidden="true"></i>{/if}
+		<input type="search" bind:value={query} aria-label="搜索当前文件夹" oninput={() => { if(fileList) fileList.scrollTop=0; }}/>
+	</label>
+{/snippet}
+
+<div class="library" class:wiki={!mobile} class:picker={!!onPick}>
+	{#if !mobile}
+		<div class="wiki-top">
+			<div class="wiki-path">
+				<i aria-hidden="true"></i>
+				<strong>{images ? "图片" : "文件"}</strong>
+				<div class="path-current">{data.folder}</div>
+				<button type="button" class="folder-toggle" bind:this={folderButton}
+					disabled={!!uploading || !data.folders.length} aria-label="选择文件夹" aria-expanded={folderOpen}
+					onclick={() => toggleFolders(!folderOpen)}>
+					<span>{data.folder || "文件夹"}</span><ChevronDown size={16}/>
+				</button>
+			</div>
+			{@render search()}
+		</div>
+	{/if}
+	<nav class="folders panel" bind:this={navigation} class:opened={folderOpen} class:many={data.folders.length > 3} aria-label="媒体文件夹">
 		<div class="toolbar">
-			<strong>文件夹 · {data.folders.length}</strong>
+			<strong>文件夹 <small>{data.folders.length}</small></strong>
 			<button type="button" class="btn" disabled={!!uploading} title="新建文件夹" aria-label="新建文件夹"
-				onclick={() => { name = error = ""; createDialog.showModal(); }}>
+				onclick={() => { folderOpen = false; name = error = ""; createDialog.showModal(); }}>
 				<FolderPlus size={18} />
 			</button>
 		</div>
-		{#if data.folders.length > 3}
+		{#if mobile && data.folders.length > 3}
 			<label class="folder-picker">
 				<FolderOpen size={18} />
 				<span>{data.folders.length} 个文件夹</span>
@@ -290,12 +371,9 @@ async function remove(item: FileMedia) {
 		{:else if loading || !data.folder}
 			<p class="empty">正在读取文件夹…</p>
 		{:else}
-			<div class="toolbar">
+			<div class="toolbar folder-info">
 				<h2 title={data.folder}>{data.folder} <small class="muted">· {data.items.length} {images ? "张" : "个文件"}</small></h2>
-				<label class="search">
-					<Search size={16} />
-					<input type="search" bind:value={query} placeholder="搜索当前文件夹" aria-label="搜索当前文件夹" />
-				</label>
+				{#if mobile}{@render search()}{/if}
 			</div>
 			<input hidden type="file" {accept} multiple bind:this={picker}
 				onchange={(e) => { void upload(Array.from(e.currentTarget.files ?? [])); e.currentTarget.value = ""; }} />
@@ -314,35 +392,34 @@ async function remove(item: FileMedia) {
 				</div>
 			{:else}
 				<button type="button" class="upload" class:dragging
+					aria-label={images ? "上传图片" : "上传文件"} title={`${images ? "上传图片" : "上传文件"} · 可拖入多个文件 · 可用容量 / 总容量 · 上传后持链接即可访问`}
 					ondragover={(e) => { e.preventDefault(); dragging = true; }}
 					ondragleave={() => { dragging = false; }}
 					ondrop={(e) => { e.preventDefault(); void upload(Array.from(e.dataTransfer?.files ?? [])); }}
 					onclick={() => picker?.click()}>
 					{#if images}<ImagePlus size={25} />{:else}<Upload size={25} />{/if}
-					<strong>{images ? "上传图片" : "上传文件"}</strong>
-					<small>
-						<span class="desktop-hint">可拖入多个文件 · </span>
-						<span class="limit">{images ? "所有帧合计 ≤ 5000 万像素，自动转为 WebP" : "支持代码、文档、压缩包等"}{#if data.availableBytes != null} · 可用 {formatBytes(data.availableBytes)}{/if}</span>
-						<span>上传后持链接即可访问</span>
-					</small>
+					{#if data.availableBytes != null && data.totalBytes != null}
+						<span class="capacity">{gigabytes(data.availableBytes)}/{gigabytes(data.totalBytes)}</span>
+					{/if}
 				</button>
 			{/if}
 			{#if failures.length}<div class="errors" role="alert">{failures.join("\n")}</div>{/if}
 			{#if items.length}
-				<div class="grid" class:files={!images}>
+				<div class="grid" class:files={!images} bind:this={fileList}>
 					{#each items as item (item.id)}
 						<article class="asset panel">
 							<button type="button" class="open" aria-label={"预览 " + item.name} onclick={() => preview(item)}>
 								{#if item.thumb}
 									<img src={item.thumb} loading="lazy" alt={item.name} />
 								{:else}
-									<FileText size={30} />
+									{@const Icon = fileIcon(item.name)}
+									<span class="file-icon"><Icon size={30} /><b>{item.name.split(".").at(-1)?.toUpperCase().slice(0, 6)}</b></span>
 								{/if}
 								<span class="meta">
 									<strong title={item.name}>{item.name}</strong>
 									<small class="muted">{formatBytes(item.size)}
 										{#if item.width} · {item.width} × {item.height}{/if}
-										{#if item.readonly} · 仓库只读{/if}
+										{#if item.readonly} · 只读{/if}
 									</small>
 								</span>
 							</button>
@@ -488,10 +565,9 @@ async function remove(item: FileMedia) {
 		background: var(--panel);
 	}
 	.upload > :global(*) { pointer-events: none; }
-	.upload strong { overflow-wrap: anywhere; }
+	.file-icon { display:grid; justify-items:center; gap:3px }
+	.file-icon b, .capacity { font: 650 14px/1.2 Consolas, monospace; }
 	.upload :global(svg) { color: var(--accent); }
-	.upload small { color: var(--muted); }
-	.upload small span:last-child::before { content: " · "; }
 	.upload:hover, .upload.dragging { border-color: var(--accent); background: var(--soft); }
 	.transfer {
 		display: grid;
@@ -523,251 +599,20 @@ async function remove(item: FileMedia) {
 	.media-dialog::backdrop { background: rgb(0 0 0 / 62%); backdrop-filter: blur(5px); }
 	.full { width: 100%; max-height: 56dvh; object-fit: contain; }
 	pre { font-size: 0.9rem; padding: 16px; overflow: auto; max-height: 50dvh; background: var(--soft); }
-	.picker, :global(html[data-device="mobile"]) .library { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-	.picker .folders, :global(html[data-device="mobile"]) .folders { display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; }
-	.picker .folders .toolbar, :global(html[data-device="mobile"]) .folders .toolbar { margin: 0; padding: 0; }
-	.picker .folders strong, :global(html[data-device="mobile"]) .folders strong, :global(html[data-device="mobile"]) .desktop-hint { display: none; }
-	.picker .folder-links, :global(html[data-device="mobile"]) .folder-links { display: flex; overflow-x: auto; }
+	:global(html[data-device="mobile"]) .library { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+	:global(html[data-device="mobile"]) .folders { display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; }
+	:global(html[data-device="mobile"]) .folders .toolbar { margin: 0; padding: 0; }
+	:global(html[data-device="mobile"]) .folders strong { display: none; }
+	:global(html[data-device="mobile"]) .folder-links { display: flex; overflow-x: auto; }
 	:global(html[data-device="mobile"]) .folders.many .folder-links { display: none; }
 	:global(html[data-device="mobile"]) .folder-picker { display: flex; }
 	:global(html[data-device="mobile"]) .folder-picker :global(svg) { display: none; }
-	.picker .folder, :global(html[data-device="mobile"]) .folder { flex: none; white-space: nowrap; border: 1px solid var(--line); }
-	:global(html[data-device="mobile"]) .folder { border-radius: 16px; }
+	:global(html[data-device="mobile"]) .folder { flex: none; white-space: nowrap; border: 1px solid var(--line); border-radius: 16px; }
 	:global(html[data-device="mobile"]) .folder[aria-pressed="true"] { border-radius: 32px; }
 	:global(html[data-device="mobile"]) .search { width: 100%; }
-	:global(html[data-device="mobile"]) .upload { flex-direction: column; border: none; background: var(--soft); text-align: center; }
-	:global(html[data-device="mobile"]) .upload small span:last-child { display: block; margin-top: 5px; }
-	:global(html[data-device="mobile"]) .upload small span:last-child::before { content: none; }
+	:global(html[data-device="mobile"]) .upload { border: none; background: var(--soft); text-align: center; min-height:64px; }
 	:global(html[data-device="mobile"]) .asset.panel { padding: 0; }
 	:global(html[data-device="mobile"]) .asset .media-actions button { min-height: 46px; min-width: 46px; }
 	:global(html[data-device="mobile"]) .files .media-actions { flex: auto; padding-top: 0; padding-bottom: 14px; }
 
-	/* Desktop uses the space available inside the dial or picker, independent
-	   of the browser's viewport and of the separate mobile layout. */
-	:global(.watch-module) {
-		.library {
-			container: media-library / inline-size;
-			width: 100%;
-			grid-template-columns: auto minmax(0, 1fr);
-			gap: 5px;
-		}
-		.library .folders,
-		.library .contents { grid-column: 1 / -1; }
-		.library .folders.panel {
-			display: flex;
-			gap: 4px;
-			align-items: center;
-			padding: 0;
-			background: transparent;
-			border: 0;
-			box-shadow: none;
-		}
-		.library .folders .toolbar { margin: 0; padding: 0; order: 1; }
-		.library .folders.many .folder-links { display: none; }
-		.library .folder-picker {
-			display: flex;
-			color: #171815;
-			background: var(--silver);
-			clip-path: var(--notch);
-			min-height: 35px;
-			padding: 3px 10px;
-			font-weight: 650;
-		}
-		.library .folder-picker select { min-height: 28px; padding-block: 3px; color: var(--accent); }
-		.folders .toolbar strong { display: none; }
-		.folders .toolbar .btn { width: 36px; min-height: 35px; padding: 0; }
-		.library .folder-links {
-			display: flex;
-			flex: 1;
-			min-width: 0;
-			gap: 4px;
-			overflow: auto;
-			scrollbar-width: thin;
-			scrollbar-color: var(--accent) #222;
-		}
-		.library .folder {
-			flex: 1 0 auto;
-			gap: 7px;
-			max-width: 100%;
-			padding: 6px 10px;
-			min-height: 35px;
-			background: var(--silver);
-			clip-path: var(--notch);
-			border: 0;
-			color: #171815;
-			font-size: 14px;
-			font-weight: 650;
-		}
-		.folder span,
-		.contents .toolbar h2 {
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-		.folder small {
-			background: #191919;
-			color: #fff;
-			font: 700 12px/1.4 Consolas, monospace;
-			padding: 1px 6px;
-		}
-		.library .folder[aria-pressed="true"] {
-			background: linear-gradient(#fff080, var(--accent) 65%, #efc643);
-		}
-		.folder[aria-pressed="true"] small { color: var(--accent); }
-		.library .folder:hover,
-		.library .folder:focus-visible { background: #fff7c6; box-shadow: inset 0 -3px var(--accent); }
-		.library .contents { gap: 5px; }
-		.contents > .toolbar {
-			flex-wrap: nowrap;
-			padding: 3px 4px 3px 10px;
-			background: #141414dc;
-			border-left: 3px solid var(--accent);
-			color: #fff;
-		}
-		.contents .toolbar h2 { font-size: 15px; }
-		.contents .toolbar small { color: #ccc; font-size: 12px; font-weight: 500; }
-		.contents .search { width: 38%; min-width: min(145px, 50%); color: #ddd; }
-		.contents .search :global(svg) { left: 8px; }
-		.contents .search input[type=search] {
-			height: 28px;
-			min-height: 28px;
-			background: #333;
-			color: white;
-			padding: 1px 8px 1px 30px;
-			border: 1px solid #ffffff30;
-			font-size: 13px;
-		}
-		.search input::placeholder { color: #ddd; }
-		.contents .upload {
-			display: grid;
-			grid-template-columns: auto auto minmax(0, 1fr);
-			padding: 5px 10px;
-			gap: 8px;
-			min-height: 40px;
-			background: var(--silver);
-			clip-path: var(--notch);
-			border: none;
-			border-radius: 2px;
-			color: #181818;
-		}
-		.contents .upload :global(svg) { width: 20px; color: currentColor; }
-		.contents .upload strong { white-space: nowrap; font-size: 14px; }
-		.contents .upload small {
-			display: flex;
-			flex-wrap: wrap;
-			border-left: 1px solid #0004;
-			padding-left: 9px;
-			color: #383836;
-			font-size: 12px;
-			line-height: 1.35;
-		}
-		.upload .limit { order: -1; flex: 0 0 100%; }
-		.upload .desktop-hint { white-space: pre; }
-		.upload small span:last-child::before { content: none; }
-		.contents .upload:hover,
-		.contents .upload.dragging { background: var(--accent); }
-		.contents .transfer.panel { padding: 6px 11px; gap: 2px 12px; clip-path: var(--notch); }
-		.transfer progress { accent-color: #171817; }
-		.library .grid { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-		.grid .asset.panel {
-			display: flex;
-			flex-flow: row nowrap;
-			align-items: center;
-			padding: 0;
-			min-height: 55px;
-			clip-path: var(--notch);
-			border: none;
-			border-radius: 2px;
-			transition: box-shadow .15s;
-		}
-		.grid .asset.panel:hover,
-		.grid .asset.panel:focus-within {
-			box-shadow: inset 3px 0 var(--accent), inset 0 0 0 2px var(--accent);
-		}
-		.grid .open {
-			flex: 1;
-			grid-template-columns: auto minmax(0, 1fr);
-			align-items: center;
-			padding: 4px 0 4px 5px;
-		}
-		.grid .open img {
-			width: 74px;
-			height: 46px;
-			background: #252524;
-		}
-		.grid .open :global(svg) { margin-inline: 6px 0; }
-		.grid .meta {
-			gap: 2px;
-			padding: 7px 10px 2px;
-			background: var(--bar-mark) left 10px top 1px / 46px 3px no-repeat;
-		}
-		.grid .meta strong { font-size: 14px; }
-		.grid .meta small { font-size: 12px; }
-		.grid .asset .media-actions { flex: none; gap: 4px; padding: 0 8px 0 0; }
-		.asset .media-actions .btn {
-			padding: 4px 7px;
-			background: #20201f;
-			color: #fff;
-			border: 0;
-			border-radius: 2px;
-			min-height: 30px;
-		}
-		.asset .media-actions .danger { background: #472824; color: #ffd1c7; }
-		.asset .media-actions .btn:is(.primary, :hover, :focus-visible) {
-			background: var(--accent);
-			color: #141414;
-		}
-		.contents .empty {
-			padding: 24px 12px;
-			background: #141414aa;
-			color: #ecece8;
-			border-block: 1px solid #fff3;
-		}
-		.media-dialog.silver {
-			border: 4px solid #181919;
-			box-shadow: 0 -3px var(--accent), 0 14px 64px #0008;
-			padding: 18px;
-		}
-		.media-dialog .stack { gap: 14px; }
-		.media-dialog pre { background: #171817; color: #fff; }
-		.media-dialog .full { background: #252524; }
-		@container media-library (min-width: 720px) {
-			.library .folders.panel {
-				grid-column: 1;
-				width: clamp(168px, 20cqw, 245px);
-				margin-right: 8px;
-				flex-direction: column;
-				align-items: stretch;
-			}
-			.library .folders .toolbar {
-				order: 0;
-				padding-left: 12px;
-				margin-bottom: 3px;
-				min-height: 40px;
-				color: white;
-				background: #121212;
-			}
-			.folders .toolbar strong { display: block; }
-			.library .folder-picker { display: none; }
-			.library .folder-links, .library .folders.many .folder-links { display: flex; flex: auto; flex-direction: column; max-height: 80dvh; }
-			.library .folder { min-height: 46px; }
-			.library .contents { grid-column: 2; gap: 8px; }
-			.contents > .toolbar { min-height: 40px; }
-			.contents .toolbar h2 { font-size: 17px; }
-			.contents .search { max-width: 275px; }
-			.contents .upload { min-height: 56px; gap: 12px; padding: 10px 18px; }
-			.contents .upload small { font-size: 13px; padding-left: 14px; }
-			.upload .limit { order: 0; flex: 0 1 auto; }
-			.upload small span:last-child::before { content: " · "; white-space: pre; }
-			.library .grid:not(.files) {
-				grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
-				gap: 10px;
-			}
-			.grid:not(.files) .asset.panel { flex-direction: column; align-items: stretch; }
-			.grid:not(.files) .open { grid-template-columns: minmax(0, 1fr); padding: 5px; }
-			.grid:not(.files) .open img { width: 100%; height: auto; aspect-ratio: 16 / 9; }
-			.grid:not(.files) .meta { padding: 9px 6px 6px; background: none; }
-			.grid:not(.files) .asset .media-actions { padding: 0 10px 10px; }
-		}
-	}
 </style>

@@ -10,6 +10,7 @@ import { sponsorConfig } from "../src/config/sponsorConfig.ts";
 import type { FriendLink } from "../src/types/friendsConfig.ts";
 import { HttpError, type StudioContext } from "./context.ts";
 import { field, parseFriend, validateFriend } from "./friend-parser.ts";
+import { ipLimit } from "./ip-limit.ts";
 
 function transaction<T>(db: DatabaseSync, work: () => T): T {
 	db.exec("BEGIN IMMEDIATE");
@@ -200,25 +201,6 @@ export function spamReason(text: string, spamKeywords: string): string {
 	return "";
 }
 
-// Bound memory on low-resource hosts. IPs live only in this process, never in SQLite.
-function submissionLimit() {
-	const recent = new Map<string, { until: number; count: number }>();
-	return (ip: string) => {
-		const now = Date.now();
-		const entry = recent.get(ip);
-		if (entry && entry.until > now) {
-			if (++entry.count > 5) throw new HttpError(429, "发送太频繁，请稍后再试");
-			return;
-		}
-		if (recent.size >= 4096) {
-			for (const [key, record] of recent)
-				if (record.until <= now) recent.delete(key);
-			if (recent.size >= 4096) throw new HttpError(429, "请稍后再试");
-		}
-		recent.set(ip, { count: 1, until: now + 60000 });
-	};
-}
-
 export function installSocial({
 	app,
 	admin,
@@ -227,7 +209,7 @@ export function installSocial({
 	publicPosts,
 }: StudioContext) {
 	initialize(db);
-	const checkLimit = submissionLimit();
+	const checkLimit = ipLimit(5, 60_000);
 	const loadFriend = (id: number) => {
 		const row = db.prepare("SELECT * FROM friends WHERE id=?").get(id);
 		if (!row) throw new HttpError(404, "友链不存在");

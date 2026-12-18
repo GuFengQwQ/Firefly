@@ -323,7 +323,10 @@ test("reject a declared request larger than available disk space before reading 
 	const listing: MediaListing = await (await media("?kind=files")).json();
 	assert.ok(
 		typeof listing.availableBytes === "number" &&
-			listing.availableBytes < Number.MAX_SAFE_INTEGER,
+			typeof listing.totalBytes === "number" &&
+			listing.availableBytes >= 0 &&
+			listing.availableBytes <= listing.totalBytes &&
+			listing.totalBytes < Number.MAX_SAFE_INTEGER,
 	);
 	const stream = begin({
 		"Content-Length": String(Number.MAX_SAFE_INTEGER),

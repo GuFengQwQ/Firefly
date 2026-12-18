@@ -34,6 +34,14 @@ function dispatch(job: MarkdownJob): Promise<RenderedMarkdown> {
 	if (!renderer?.connected) {
 		renderer = fork(new URL("./markdown-worker.ts", import.meta.url), [], {
 			execArgv: ["--import=tsx", "--max-old-space-size=224"],
+			// The renderer only needs runtime paths and locale, never admin secrets.
+			env: Object.fromEntries(
+				Object.entries(process.env).filter(([key]) =>
+					/^(PATH|SystemRoot|TEMP|TMP|TMPDIR|LANG|LC_ALL|TZ|NODE_ENV)$/i.test(
+						key,
+					),
+				),
+			),
 			serialization: "advanced",
 		});
 		renderer.unref();

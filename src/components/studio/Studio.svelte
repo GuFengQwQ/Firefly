@@ -8,8 +8,6 @@ import {
 	EyeOff,
 	KeyRound,
 	RefreshCw,
-	Volume2,
-	VolumeX,
 	X,
 } from "lucide-svelte";
 import { onMount, untrack } from "svelte";
@@ -20,7 +18,7 @@ import { installControlSounds } from "./control-sounds";
 import { installDragScroll } from "./drag-scroll";
 import Entry from "./Entry.svelte";
 import {
-	beginLoginAudio, changeSound, closeLoginAudio, finishLoginAudio, levels, sound,
+	beginLoginAudio, closeLoginAudio, desktopAudio, finishLoginAudio, sound,
 } from "./login-audio";
 import Mobile from "./Mobile.svelte";
 import Monitor from "./Monitor.svelte";
@@ -55,11 +53,11 @@ let noticeTimer: ReturnType<typeof setTimeout>;
 let loginEpoch = 0;
 
 // A restored session never starts the score or fetches any audio.
-const atLogin = $derived(!loading && !stats);
+const atLogin = $derived(desktopAudio && !loading && !stats);
 $effect(() => {
 	if (atLogin) untrack(beginLoginAudio);
 });
-const atConsole = $derived(!!stats && !loading && (mobile || entered));
+const atConsole = $derived(desktopAudio && !!stats && !loading && entered);
 $effect(() => {
 	if (atConsole) return installControlSounds();
 });
@@ -286,11 +284,7 @@ onMount(() => {
 	<main class="gate">
 		<div class="gate-art" aria-hidden="true"></div>
 		<form class="access stack" onsubmit={(event)=>{event.preventDefault();void submitPassword(password, username, mobileToken)}}>
-			<div class="row"><img src={avatar.src} width="50" height="50" alt="" /><div><b>GuFengQwQ</b><div class="micro">CONSOLE</div></div>
-				<button type="button" class="mobile-sound" aria-label={$levels.muted?"开启登录声音":"静音"} onclick={()=>{changeSound({muted:!$levels.muted});sound("common")}}>
-					{#if $levels.muted}<VolumeX size={20}/>{:else}<Volume2 size={20}/>{/if}
-				</button>
-			</div>
+			<div class="row"><img src={avatar.src} width="50" height="50" alt="" /><div><b>GuFengQwQ</b><div class="micro">CONSOLE</div></div></div>
 			<h1>管理登录</h1>
 			<label class="field" for="username">管理账号</label>
 			<input id="username" name="username" maxlength="64" required autocomplete="username" bind:value={username} />
