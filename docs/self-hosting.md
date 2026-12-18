@@ -30,7 +30,7 @@
 
 | 组件 | 运行方式与位置 |
 | --- | --- |
-| [Caddy 站点配置](../deploy/Caddyfile.blog) | 两个域名都反代到 `127.0.0.1:4321`，保留原始 `Host`。应用只监听回环地址。 |
+| [Caddy 站点配置](../deploy/Caddyfile.blog) | 两个域名都反代到 `127.0.0.1:4321`，保留原始 `Host`。应用只监听回环地址。发布时若连接尚未建立，Caddy 每隔 250 毫秒重试一次，最多等待 8 秒。已连接后若传输失败，仅重试 GET 和 HEAD 请求。 |
 | [`gufeng-blog.service`](../deploy/gufeng-blog.service) | 以 `gufeng-blog` 用户运行 `/opt/gufeng/node/bin/node`，工作目录为 `/srv/gufeng/state/current`，指向 `/srv/gufeng/releases/<sha>`。 |
 | [`gufeng-deploy.timer`](../deploy/gufeng-deploy.timer) | 定时启动 [`gufeng-deploy.service`](../deploy/gufeng-deploy.service)，以 `gufeng-deploy` 用户运行 [`/usr/local/lib/gufeng/pull.py`](../deploy/pull.py)，通过 `/usr/local/lib/gufeng/activate` 激活版本。 |
 | [`gufeng-reload.path`](../deploy/gufeng-reload.path) | 监视 `/srv/gufeng/state/reload`。发生变更时由 [`gufeng-reload.service`](../deploy/gufeng-reload.service) 重启应用。 |
