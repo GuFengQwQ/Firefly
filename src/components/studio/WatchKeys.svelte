@@ -29,6 +29,8 @@ import archive from "@/assets/studio-watch/wiki_icon.png?url";
 import { type Status, toast } from "./client";
 import type { Page } from "./menu";
 import { menu } from "./menu";
+import { blogUrl } from "./urls";
+import { maxToolOffset, toolPosition, toolScroll } from "./watch-scroll";
 
 let { stats, view }: { stats: Status; view: Page } = $props();
 // Shadow pivots, sizes and glyph offsets from canvas_watch/LeftBottomNode.
@@ -98,27 +100,12 @@ const right = [
 	{ href: "/rss.xml", name: "RSS", symbol: Radio },
 	{ href: "fullscreen", name: "全屏", symbol: Expand },
 ];
-const rows = [
-	[615.21, -119.43, 71.61],
-	[650.2, 6.97, 71.05],
-	[637.76, 131.21, 71.25],
-	[580.02, 253.36, 72.18],
-	[503.25, 374.64, 73.43],
-	[450, 495, 74],
-];
 let offset = $state(0);
-let lastScroll = 0;
+let dragging = $state(false);
 
-function scroll(dir: number) {
-	offset = Math.max(0, Math.min(right.length / 2 - 5, offset + dir));
-}
-
-function wheel(event: WheelEvent) {
-	if (!event.deltaY || event.ctrlKey) return;
-	event.preventDefault();
-	if (performance.now() - lastScroll < 220) return;
-	scroll(Math.sign(event.deltaY));
-	lastScroll = performance.now();
+function displayTools(position: number, moving: boolean) {
+	offset = position;
+	dragging = moving;
 }
 
 async function toggleFullscreen() {
@@ -147,14 +134,15 @@ async function toggleFullscreen() {
         </a>
     {/each}
 </nav>
-<nav class="watch-right" aria-label="工具" onwheel={wheel}>
-    <button class="arrow up" disabled={!offset} aria-label="上一排" onclick={()=>scroll(-1)}><ChevronsUp size={39} strokeWidth={4}/></button>
+<nav class="watch-right" aria-label="工具" use:toolScroll={displayTools} class:dragging data-offset={offset}>
+    <span class="scroll-surface" aria-hidden="true"></span>
+    <button class="arrow up" type="button" aria-label="上一排" aria-disabled={offset===0}><ChevronsUp size={39} strokeWidth={4}/></button>
     {#each right as tile,i}
-        {@const n=Math.floor(i/2)-offset}
-        {@const pos=rows[Math.max(0,n)]}
+        {@const pos=toolPosition(Math.floor(i/2),offset)}
         {@const outside=tile.href.startsWith("/")}
-        <div class="cell" style:--frame={[32,33,35,37,37,39][Math.floor(i/2)]} inert={n<0||n>4} class:hidden={n<0} class:peek={n===5}
-            style:transform={"translate3d("+(pos[0]+(i%2?59.59:-59.59))+"px,"+(n<0?-231:pos[1])+"px,"+pos[2]+"px) translate(-50%,-50%)"}>
+        <div class="cell" style:--frame={[32,33,35,37,37,39][Math.floor(i/2)]} inert={pos.inert} class:peek={pos.clipped}
+            style:--trim-top={pos.top+"px"} style:--trim-bottom={pos.bottom+"px"}
+            style:transform={"translate3d("+(pos.x+(i%2?59.59:-59.59))+"px,"+pos.y+"px,"+pos.z+"px) translate(-50%,-50%)"}>
             {#snippet face()}
                 <span class="base"></span>
                 <span class="face">
@@ -170,14 +158,14 @@ async function toggleFullscreen() {
             {#if tile.href==="fullscreen"}
                 <button onclick={toggleFullscreen}>{@render face()}</button>
             {:else}
-                <a href={tile.href} target={outside?"_blank":undefined} rel="noreferrer"
+                <a href={outside?blogUrl(tile.href):tile.href} draggable="false" target={outside?"_blank":undefined} rel="noreferrer"
                     aria-current={tile.href==="#"+view&&view!=="home"?"page":undefined}>
                     {@render face()}
                 </a>
             {/if}
         </div>
     {/each}
-    <button class="arrow down" disabled={offset===right.length/2-5} aria-label="下一排" onclick={()=>scroll(1)}><ChevronsDown size={39} strokeWidth={4}/></button>
+    <button class="arrow down" type="button" aria-label="下一排" aria-disabled={offset===maxToolOffset}><ChevronsDown size={39} strokeWidth={4}/></button>
 </nav>
 
 <svg width="0" height="0" aria-hidden="true">
@@ -207,9 +195,23 @@ small{position:absolute;right:27px;top:12px;font:700 17px Arial;background:#bd45
 :is(a,button):is(:hover,:focus-visible,[aria-current]) .glass{opacity:1;filter:brightness(1.28) drop-shadow(0 0 2px #fff) drop-shadow(0 0 14px #ffdc3488)}
 :is(a,button):is(:hover,:focus-visible,[aria-current]) b{color:#735f10}
 .watch-left a:is(:hover,:focus-visible) .face{transform:translate3d(-3.24px,-2.1px,31px)}
-.cell{width:119.18px;height:119.18px;transition:transform .3s cubic-bezier(.22,.86,.24,1),opacity .2s}
-.cell.hidden{visibility:hidden;opacity:0}
-.cell.peek{mask-image:linear-gradient(black 0%,transparent 37%)}
+.watch-right {touch-action:none;user-select:none}
+.scroll-surface {
+    position:absolute;left:50%;top:50%;width:500px;height:680px;
+    transform:translate3d(310px,-196px,60px);
+    clip-path:polygon(32% 0,88% 0,100% 30%,98% 51%,81% 78%,61% 100%,0 100%,27% 74%,40% 51%,42% 25%);
+    pointer-events:auto;cursor:grab;
+}
+.watch-right.dragging :is(.cell,.cell a,.cell button,.scroll-surface) {cursor:grabbing}
+.cell{width:119.18px;height:119.18px}
+.cell.peek :is(.base,.face) {
+    --fade-in:clamp(0px,calc(2 * var(--trim-top)),20px);
+    --fade-out:clamp(0px,calc(2 * (119.18px - var(--trim-bottom))),38px);
+    mask-image:linear-gradient(transparent var(--trim-top),black calc(var(--trim-top) + var(--fade-in)),black calc(var(--trim-bottom) - var(--fade-out)),transparent var(--trim-bottom));
+}
+.watch-right.dragging .cell :is(a,button) .face {transform:translate3d(5px,-.5px,25px);transition:none}
+.watch-right.dragging .cell :is(a,button):not([aria-current]) .glass{opacity:.84;filter:brightness(.925)}
+.watch-right.dragging .cell :is(a,button):not([aria-current]) b{color:inherit}
 .cell :is(button,a){inset:0;width:100%;height:100%}
 .cell .face{transform:translate3d(5px,-.5px,25px)}
 .cell .face b{translate:0 31px;font-size:18px}
@@ -226,8 +228,8 @@ small{position:absolute;right:27px;top:12px;font:700 17px Arial;background:#bd45
 .arrow:before{content:"";height:2px;width:100%;background:linear-gradient(90deg,#fff2,#fffd,#fff2);position:absolute}
 .arrow :global(svg){filter:drop-shadow(0 0 4px #111)}
 .arrow.down{transform:translate3d(329px,454px,95px)}
-.arrow:disabled{opacity:.24}
-.arrow:is(:hover,:focus-visible):not(:disabled){color:#ffe553}
+.arrow[aria-disabled=true]{opacity:.24;cursor:default}
+.arrow[aria-disabled=false]:is(:hover,:focus-visible){color:#ffe553}
 .watch-arcs a{width:297.43px;height:110px;transform:translate3d(-154.75px,399.8px,24px) translate(-50%,-50%);display:grid;place-items:center;color:white}
 .watch-arcs a+a{transform:translate3d(150.33px,400px,24px) translate(-50%,-50%)}
 .watch-arcs:before,.watch-arcs:after{content:"";position:absolute;left:50%;top:50%;pointer-events:none}

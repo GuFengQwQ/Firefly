@@ -23,6 +23,7 @@ import {
 	type MediaListing,
 	mediaAccept,
 } from "./media-types";
+import { blogUrl } from "./urls";
 
 const {
 	mode,
@@ -44,6 +45,8 @@ let loading = $state(false);
 let uploading = $state("");
 let dragging = $state(false);
 let progress = $state(0);
+let uploadSize = $state(0);
+let transfer: XMLHttpRequest | undefined;
 let failures = $state<string[]>([]);
 let createDialog: HTMLDialogElement;
 let previewDialog: HTMLDialogElement;
@@ -60,6 +63,8 @@ let requestId = 0;
 function formatBytes(bytes: number) {
 	if (bytes < 1024) return `${bytes} B`;
 	if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KiB`;
+	if (bytes >= 1024 ** 4) return `${(bytes / 1024 ** 4).toFixed(2)} TiB`;
+	if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
 	return `${(bytes / 1024 ** 2).toFixed(2)} MiB`;
 }
 
@@ -83,6 +88,11 @@ async function load(kind: MediaKind, folder?: string) {
 	} finally {
 		if (request === requestId) loading = false;
 	}
+}
+
+function chooseFolder(folder: string) {
+	failures = [];
+	void load(mode, folder);
 }
 
 $effect(() => {
@@ -116,37 +126,77 @@ async function createFolder(event: SubmitEvent) {
 	}
 }
 
+// XHR reports actual upload progress without materializing the File in JS.
+function sendFile(endpoint: string, file: File) {
+	return new Promise<void>((resolve, reject) => {
+		const xhr = new XMLHttpRequest();
+		transfer = xhr;
+		xhr.open("POST", `/api/admin${endpoint}`);
+		xhr.setRequestHeader("X-Firefly", "studio");
+		xhr.responseType = "json";
+		xhr.upload.onprogress = (event) => {
+			if (event.lengthComputable) progress = event.loaded / event.total;
+		};
+		xhr.upload.onload = () => {
+			progress = 1;
+		};
+		xhr.onabort = () => reject(new DOMException("上传已取消", "AbortError"));
+		xhr.onerror = () => reject(new Error("连接中断，请检查网络后重试"));
+		xhr.onload = () => {
+			if (xhr.status === 201 && xhr.response?.id) return resolve();
+			if (xhr.status === 401) window.dispatchEvent(new Event("studio:locked"));
+			const fallback =
+				xhr.status === 413
+					? "代理拒绝了文件，请检查代理的请求大小设置"
+					: `上传失败 (${xhr.status})`;
+			reject(new Error(xhr.response?.error || fallback));
+		};
+		const body = new FormData();
+		body.append("file", file);
+		xhr.send(body);
+	});
+}
+
 async function upload(files: File[]) {
 	dragging = false;
 	if (!files.length || uploading || loading || !data.folder) return;
 	const kind = mode;
 	const folder = data.folder;
-	progress = 0;
 	failures = [];
 	let succeeded = 0;
+	let cancelled = false;
 	for (const [index, file] of files.entries()) {
 		uploading = `${index + 1} / ${files.length}  ${file.name}`;
-		const body = new FormData();
-		body.append("file", file);
+		progress = 0;
+		uploadSize = file.size;
 		try {
-			await api<FileMedia>(path(kind, folder), { method: "POST", body });
+			await sendFile(path(kind, folder), file);
 			succeeded++;
 		} catch (err) {
+			if (err instanceof DOMException && err.name === "AbortError") {
+				cancelled = true;
+				break;
+			}
 			failures.push(`${file.name} · ${message(err)}`);
+			if (transfer?.status === 401) break;
+		} finally {
+			transfer = undefined;
 		}
-		progress = (index + 1) / files.length;
 	}
 	uploading = "";
-	if (succeeded) {
+	if (cancelled)
+		toast(
+			succeeded
+				? `已取消后续上传，保留已完成的 ${succeeded} 个文件`
+				: "已取消上传",
+		);
+	else if (succeeded)
 		toast(`已上传 ${succeeded} 个文件到 ${folder}`, "success");
-		if (mode === kind) await load(mode, folder);
-	}
+	if (succeeded && mode === kind) await load(mode, folder);
 }
 
 async function copy(item: FileMedia, markdown: boolean) {
-	const text = markdown
-		? item.markdown
-		: new URL(item.url, location.origin).href;
+	const text = markdown ? item.markdown : blogUrl(item.url);
 	try {
 		await navigator.clipboard.writeText(text);
 		toast(markdown ? "已复制 Markdown" : "已复制链接", "success");
@@ -198,19 +248,31 @@ async function remove(item: FileMedia) {
 </script>
 
 <div class="library" class:picker={!!onPick}>
-	<nav class="folders panel" aria-label="媒体文件夹">
+	<nav class="folders panel" class:many={data.folders.length > 3} aria-label="媒体文件夹">
 		<div class="toolbar">
-			<strong>文件夹</strong>
+			<strong>文件夹 · {data.folders.length}</strong>
 			<button type="button" class="btn" disabled={!!uploading} title="新建文件夹" aria-label="新建文件夹"
 				onclick={() => { name = error = ""; createDialog.showModal(); }}>
 				<FolderPlus size={18} />
 			</button>
 		</div>
+		{#if data.folders.length > 3}
+			<label class="folder-picker">
+				<FolderOpen size={18} />
+				<span>{data.folders.length} 个文件夹</span>
+				<select aria-label="选择文件夹" value={data.folder} disabled={!!uploading}
+					onchange={(event) => chooseFolder(event.currentTarget.value)}>
+					{#each data.folders as folder (folder.name)}
+						<option value={folder.name}>{folder.name} · {folder.count}</option>
+					{/each}
+				</select>
+			</label>
+		{/if}
 		<div class="folder-links" bind:this={folderList}>
 			{#each data.folders as folder (folder.name)}
 				{@const active = folder.name === data.folder}
 				<button type="button" class="folder" title={folder.name} aria-pressed={active} disabled={!!uploading}
-					onclick={() => { failures = []; void load(mode, folder.name); }}>
+					onclick={() => chooseFolder(folder.name)}>
 					{#if active}<FolderOpen size={18} />{:else}<Folder size={18} />{/if}
 					<span>{folder.name}</span>
 					<small>{folder.count}</small>
@@ -236,24 +298,34 @@ async function remove(item: FileMedia) {
 			</div>
 			<input hidden type="file" {accept} multiple bind:this={picker}
 				onchange={(e) => { void upload(Array.from(e.currentTarget.files ?? [])); e.currentTarget.value = ""; }} />
-			<button type="button" class="upload" class:dragging disabled={!!uploading}
-				ondragover={(e) => { e.preventDefault(); dragging = true; }}
-				ondragleave={() => { dragging = false; }}
-				ondrop={(e) => { e.preventDefault(); void upload(Array.from(e.dataTransfer?.files ?? [])); }}
-				onclick={() => picker?.click()}>
-				{#if images}<ImagePlus size={25} />{:else}<Upload size={25} />{/if}
-				{#if uploading}
-					<strong>{uploading}</strong>
-					<progress aria-label="批量上传进度" value={progress || undefined} max="1"></progress>
-				{:else}
+			{#if uploading}
+				<div class="transfer panel">
+					<strong title={uploading}>{uploading}</strong>
+					<small class="muted">
+						{#if progress === 1}
+							{images ? "正在处理图片…" : "正在保存文件…"}
+						{:else}
+							{Math.floor(progress * 100)}% · {formatBytes(Math.floor(progress * uploadSize))} / {formatBytes(uploadSize)}
+						{/if}
+					</small>
+					<progress aria-label="当前文件上传进度" value={progress} max="1"></progress>
+					<button type="button" class="btn danger" onclick={() => transfer?.abort()}>取消上传</button>
+				</div>
+			{:else}
+				<button type="button" class="upload" class:dragging
+					ondragover={(e) => { e.preventDefault(); dragging = true; }}
+					ondragleave={() => { dragging = false; }}
+					ondrop={(e) => { e.preventDefault(); void upload(Array.from(e.dataTransfer?.files ?? [])); }}
+					onclick={() => picker?.click()}>
+					{#if images}<ImagePlus size={25} />{:else}<Upload size={25} />{/if}
 					<strong>{images ? "上传图片" : "上传文件"}</strong>
 					<small>
 						<span class="desktop-hint">可拖入多个文件 · </span>
-						<span class="limit">{images ? "每张 ≤ 20 MiB、5000 万像素，自动转为 WebP" : "每个 ≤ 32 MiB，支持代码、文档与压缩包等"}</span>
+						<span class="limit">{images ? "所有帧合计 ≤ 5000 万像素，自动转为 WebP" : "支持代码、文档、压缩包等"}{#if data.availableBytes != null} · 可用 {formatBytes(data.availableBytes)}{/if}</span>
 						<span>上传后持链接即可访问</span>
 					</small>
-				{/if}
-			</button>
+				</button>
+			{/if}
 			{#if failures.length}<div class="errors" role="alert">{failures.join("\n")}</div>{/if}
 			{#if items.length}
 				<div class="grid" class:files={!images}>
@@ -366,6 +438,16 @@ async function remove(item: FileMedia) {
 	.folders { padding: 12px; min-width: 0; }
 	.folders .toolbar { margin-bottom: 10px; padding-left: 8px; }
 	.folder-links { display: grid; gap: 4px; max-height: 65dvh; overflow: auto; }
+	.folder-picker {
+		display: none;
+		align-items: center;
+		flex: 1;
+		min-width: 0;
+		gap: 8px;
+		font-size: 13px;
+		white-space: nowrap;
+	}
+	.folder-picker select { flex: 1; min-width: 0; }
 	.folder, .upload, .open {
 		color: var(--ink);
 		border: none;
@@ -410,7 +492,16 @@ async function remove(item: FileMedia) {
 	.upload small { color: var(--muted); }
 	.upload small span:last-child::before { content: " · "; }
 	.upload:hover, .upload.dragging { border-color: var(--accent); background: var(--soft); }
-	.upload progress { width: 90%; accent-color: var(--accent); }
+	.transfer {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 5px 12px;
+		align-items: center;
+	}
+	.transfer strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.transfer small { font-variant-numeric: tabular-nums; }
+	.transfer progress { width: 100%; height: 9px; accent-color: var(--accent); }
+	.transfer button { grid-column: 2; grid-row: 1 / 4; }
 	.errors { color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(234px, 100%), 1fr)); gap: 14px; }
 	.asset { overflow: hidden; padding: 0; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
@@ -436,6 +527,9 @@ async function remove(item: FileMedia) {
 	.picker .folders .toolbar, :global(html[data-device="mobile"]) .folders .toolbar { margin: 0; padding: 0; }
 	.picker .folders strong, :global(html[data-device="mobile"]) .folders strong, :global(html[data-device="mobile"]) .desktop-hint { display: none; }
 	.picker .folder-links, :global(html[data-device="mobile"]) .folder-links { display: flex; overflow-x: auto; }
+	:global(html[data-device="mobile"]) .folders.many .folder-links { display: none; }
+	:global(html[data-device="mobile"]) .folder-picker { display: flex; }
+	:global(html[data-device="mobile"]) .folder-picker :global(svg) { display: none; }
 	.picker .folder, :global(html[data-device="mobile"]) .folder { flex: none; white-space: nowrap; border: 1px solid var(--line); }
 	:global(html[data-device="mobile"]) .folder { border-radius: 16px; }
 	:global(html[data-device="mobile"]) .folder[aria-pressed="true"] { border-radius: 32px; }
@@ -468,6 +562,17 @@ async function remove(item: FileMedia) {
 			box-shadow: none;
 		}
 		.library .folders .toolbar { margin: 0; padding: 0; order: 1; }
+		.library .folders.many .folder-links { display: none; }
+		.library .folder-picker {
+			display: flex;
+			color: #171815;
+			background: var(--silver);
+			clip-path: var(--notch);
+			min-height: 35px;
+			padding: 3px 10px;
+			font-weight: 650;
+		}
+		.library .folder-picker select { min-height: 28px; padding-block: 3px; color: var(--accent); }
 		.folders .toolbar strong { display: none; }
 		.folders .toolbar .btn { width: 36px; min-height: 35px; padding: 0; }
 		.library .folder-links {
@@ -560,9 +665,8 @@ async function remove(item: FileMedia) {
 		.upload small span:last-child::before { content: none; }
 		.contents .upload:hover,
 		.contents .upload.dragging { background: var(--accent); }
-		.contents .upload:disabled { grid-template-columns: auto 1fr 30%; }
-		.upload:disabled strong { overflow: hidden; text-overflow: ellipsis; }
-		.upload progress { width: 100%; accent-color: #171817; }
+		.contents .transfer.panel { padding: 6px 11px; gap: 2px 12px; clip-path: var(--notch); }
+		.transfer progress { accent-color: #171817; }
 		.library .grid { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 		.grid .asset.panel {
 			display: flex;
@@ -643,7 +747,8 @@ async function remove(item: FileMedia) {
 				background: #121212;
 			}
 			.folders .toolbar strong { display: block; }
-			.library .folder-links { flex: auto; flex-direction: column; }
+			.library .folder-picker { display: none; }
+			.library .folder-links, .library .folders.many .folder-links { display: flex; flex: auto; flex-direction: column; max-height: 80dvh; }
 			.library .folder { min-height: 46px; }
 			.library .contents { grid-column: 2; gap: 8px; }
 			.contents > .toolbar { min-height: 40px; }

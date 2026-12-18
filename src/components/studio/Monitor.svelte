@@ -42,7 +42,7 @@ let metrics = $derived([
 			</div>
 		{/each}
 	</section>
-	<div class="toolbar muted"><span>服务已运行 {Math.floor(stats.uptime/86400)} 天 {Math.floor(stats.uptime/3600)%24} 小时 {Math.floor(stats.uptime/60)%60} 分</span>主进程占用 {size(stats.rss)} · 15 秒刷新</div>
+	<div class="toolbar muted"><span>服务已运行 {Math.floor(stats.uptime/86400)} 天 {Math.floor(stats.uptime/3600)%24} 小时 {Math.floor(stats.uptime/60)%60} 分</span>主进程占用 {size(stats.rss)}</div>
 	<div class="panel metrics">
 		{#each metrics as item}
 			<a class="toolbar metric" href={"#"+item[2]}>{item[0]}<strong>{item[1]}</strong></a>

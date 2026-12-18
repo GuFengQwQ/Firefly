@@ -119,6 +119,22 @@ const SETTLED = multiply(CONTENT, CANVAS);
 // coverage. In design pixels this is one focal length and a uniform fit.
 const FOCAL = 675 / Math.tan((15.381799698 * Math.PI) / 360);
 
+/** A point on the projected dial axis at any layer depth z equals
+ * (x * z, y * z, z). Solve in homogeneous coordinates so every ring stays
+ * centered on the map reticle, even as the camera tilts. */
+export function dialAxis(m: number[]): [number, number] {
+	const px = m[12] / m[15];
+	const py = m[13] / m[15];
+	const a = m[0] - px * m[3];
+	const b = m[4] - px * m[7];
+	const c = m[1] - py * m[3];
+	const d = m[5] - py * m[7];
+	const dx = px * m[11] - m[8];
+	const dy = py * m[11] - m[9];
+	const det = a * d - b * c;
+	return [(dx * d - b * dy) / det, (a * dy - dx * c) / det];
+}
+
 function opening(ms: number) {
 	if (ms >= OPEN_MS) return SETTLED;
 	const frame = Math.max(0, (ms - 250) * 0.06);
@@ -225,6 +241,9 @@ export function watchCamera(node: HTMLElement): { destroy(): void } {
 				],
 			);
 		const matrix = camera.matrix(ms, width, height, motion.matches);
+		const [rayX, rayY] = dialAxis(matrix);
+		node.style.setProperty("--axis-x", String(rayX));
+		node.style.setProperty("--axis-y", String(rayY));
 		const projection = `matrix3d(${matrix.join(",")})`;
 		node.style.transform = projection;
 		// Keep the module on its own compositing layer. A transparent

@@ -1,9 +1,12 @@
 <script lang="ts">
 import { ArrowDown, Maximize, Minimize, X } from "lucide-svelte";
 import { onMount, type Snippet } from "svelte";
+import { backdrop } from "./appearance";
 import type { Status } from "./client";
 import { menu, type Page } from "./menu";
 import Terrain from "./Terrain.svelte";
+import { blogUrl } from "./urls";
+import Wallpaper from "./Wallpaper.svelte";
 import WatchKeys from "./WatchKeys.svelte";
 import WatchOrbit from "./WatchOrbit.svelte";
 import WatchProfile from "./WatchProfile.svelte";
@@ -56,7 +59,7 @@ onMount(() => {
 			event.isComposing ||
 			document.querySelector("dialog[open]") ||
 			(event.target as Element)?.closest(
-				"input,textarea,[contenteditable=true]",
+				"input,textarea,select,[contenteditable=true]",
 			)
 		)
 			return;
@@ -70,6 +73,7 @@ onMount(() => {
 
 <svelte:window bind:innerWidth={width} bind:innerHeight={height}/>
 <main class="watch-screen" class:focused={expanded} class:with-panel={!home}>
+    <Wallpaper display={$backdrop}/>
     <div class="instrument" use:watchCamera>
         <WatchOrbit layer="back"/>
         <div class="watch-land" inert={!home}>
@@ -106,15 +110,20 @@ onMount(() => {
                 </div>
             </div>
             {#if !home}
-                <div bind:this={moduleBody} class="watch-module" class:expanded>
-                    {@render children()}
-                </div>
+                {#key view}
+                    <div bind:this={moduleBody} class="watch-module" class:expanded>
+                        {@render children()}
+                    </div>
+                    {#key expanded}
+                        <div class="projection-scan" aria-hidden="true"><i></i><i></i></div>
+                    {/key}
+                {/key}
                 {#if !expanded}<a class="dismiss-pane" href="#home" aria-label="收起面板"><ArrowDown size={17} strokeWidth={3.5}/></a>{/if}
             {/if}
         </section>
     </div>
     <footer class="watch-hint">
-        {#if home}<a href="/" target="_blank" rel="noreferrer">FIREFLY STUDIO &nbsp; / &nbsp; 打开博客 ↗</a>
+        {#if home}<a href={blogUrl("/")} target="_blank" rel="noreferrer">GuFengQwQ &nbsp; / &nbsp; 打开博客 ↗</a>
         {:else}<button onclick={close}>ESC &nbsp; / &nbsp; {expanded?"还原面板":"返回表盘"}</button>{/if}
     </footer>
 </main>

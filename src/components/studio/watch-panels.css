@@ -112,9 +112,7 @@
 }
 .watch-module .social-list article,
 .watch-module .social-list .empty,
-.watch-module .system-panel .metric,
-.watch-module .preferences .panel > label,
-.watch-module .preferences .sliders > label {
+.watch-module .system-panel .metric {
 	background: var(--bar-mark) left 13px top 5px / 46px 3px no-repeat, var(--silver);
 	clip-path: var(--notch);
 	border: 0;
@@ -124,8 +122,7 @@
 	color: #1a1918;
 }
 .watch-module .social-list article:hover,
-.watch-module .system-panel .metric:hover,
-.watch-module .preferences label:focus-within {
+.watch-module .system-panel .metric:hover {
 	box-shadow: inset 4px 0 var(--accent), inset 0 0 32px #fffc;
 }
 .watch-module .social-list .social-content { gap: 3px; min-width: 0; }
@@ -159,74 +156,6 @@
 .watch-module.expanded .social-list .face { width: 68px; }
 .watch-module.expanded .social-list .social-content { gap: 5px; }
 
-
-/* Compact settings use single rows and the expanded console shows all groups. */
-.watch-module .preferences .settings-tabs { display: none; }
-.watch-module:not(.expanded) .preferences .settings-tabs { display: flex; }
-.watch-module:not(.expanded) .preferences :is(.options,.sliders) { grid-template-columns: minmax(0,1fr); }
-.watch-module:not(.expanded) .preferences .panel:not(.selected),
-.watch-module:not(.expanded) .preferences .panel h2 { display: none; }
-.watch-module .preferences .options,
-.watch-module .preferences .sliders,
-.watch-module .preferences .panel { gap: 5px; }
-.watch-module .preferences .panel {
-	padding: 0;
-	background: none;
-	box-shadow: none;
-}
-.watch-module .preferences .panel > label,
-.watch-module .preferences .sliders > label {
-	padding: 6px 10px 6px 13px;
-	font-size: 14px;
-	font-weight: 650;
-}
-.watch-module .preferences .panel > .field,
-.watch-module .preferences .sliders > .field {
-	display: grid;
-	grid-template-columns: 42% minmax(0,1fr);
-	align-items: center;
-}
-.watch-module .preferences .field small { grid-column: 1/-1; line-height: 1.45; margin-top: -4px; }
-.watch-module .preferences :is(textarea,input) { width: 100%; }
-.watch-module .preferences .field strong { color: #181819; }
-.watch-module .preferences .field input[type=range] { height: 30px; }
-.watch-module .preferences .switch input[type=checkbox] {
-	display: flex;
-	justify-content: center;
-	align-items: center;
-	background: var(--control);
-	width: 88px;
-	padding: 3px;
-	border-radius: 1px;
-	border: 0;
-	font: bold 11px/22px "Segoe UI",sans-serif;
-}
-.watch-module .preferences .switch input[type=checkbox]::before,
-.watch-module .preferences .switch input[type=checkbox]::after {
-	content: "OFF";
-	display: block;
-	height: 22px;
-	width: 50%;
-	text-align: center;
-	background: var(--accent);
-	color: var(--on-accent);
-	transform: none;
-}
-.watch-module .preferences .switch input[type=checkbox]::after { content: "ON"; }
-.watch-module .preferences .switch input[type=checkbox]:checked::before,
-.watch-module .preferences .switch input[type=checkbox]:not(:checked)::after { background: none; color: #d1d1ce; }
-.watch-module .preferences footer { padding-block: 4px; }
-.watch-module.expanded .preferences .options { gap: 10px 14px; }
-.watch-module.expanded .preferences .panel h2 {
-	color: var(--control-ink);
-	font-size: 16px;
-	margin-bottom: 4px;
-	padding: 7px 1px;
-	border-bottom-color: #fff4;
-}
-.watch-module.expanded .preferences .panel > label { min-height: 50px; }
-.watch-module.expanded .preferences .sliders { gap: 14px; }
-.watch-module.expanded .preferences footer .btn { min-height: 33px; }
 
 /* Status data stays legible inside the watch without a second scrolling area. */
 .watch-module .system-panel .gauges,

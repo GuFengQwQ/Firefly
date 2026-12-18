@@ -41,6 +41,7 @@ import {
 } from "./editor-files";
 import Media from "./Media.svelte";
 import type { FileMedia, MediaKind } from "./media-types";
+import { blogUrl } from "./urls";
 import "./editor.css";
 
 let { id, onsaved }: { id?: number; onsaved: (post: Post) => void } = $props();
@@ -50,9 +51,11 @@ let maximized = $state(false);
 let selectedMode = $state<"edit" | "split" | "preview">();
 const mode = $derived(selectedMode ?? (maximized ? "split" : "edit"));
 let post = $state<Post>(emptyPost());
+let assetRoot = $state<string>();
 let tags = $state("");
+let seriesOptions = $state<{ id: number; name: string }[]>([]);
 let expanded = $state(false);
-let editor: EditorView | undefined;
+let editor = $state.raw<EditorView>();
 let host = $state<HTMLDivElement>();
 let fileInput = $state<HTMLInputElement>();
 let title = $state<HTMLInputElement>();
@@ -110,7 +113,9 @@ function message(error: unknown) {
 	return error instanceof Error ? error.message : "操作失败，请重试";
 }
 
-function applyPost(data: Post) {
+function applyPost({ assetRoot: root, ...data }: Post) {
+	// The attachment directory is managed by the server, never exported in YAML.
+	if (data.id) assetRoot ??= root ?? data.slug;
 	post = data;
 	tags = data.tags.join(", ");
 	if (editor && editor.state.doc.toString() !== data.body) {
@@ -222,6 +227,20 @@ function resolveBackup(restore: boolean) {
 	backup = null;
 	writeBackup();
 }
+
+$effect(() => {
+	if (!expanded) return;
+	const request = new AbortController();
+	api<typeof seriesOptions>("/series", { signal: request.signal })
+		.then((items) => {
+			if (!request.signal.aborted) seriesOptions = items;
+		})
+		.catch(() => {
+			if (!request.signal.aborted)
+				toast("系列列表加载失败，仍可直接输入系列名", "error");
+		});
+	return () => request.abort();
+});
 
 // In the dial, leave the full writing width to the source. A maximized
 // editor can show both panes. An explicit tab selection always wins.
@@ -421,9 +440,14 @@ function complete() {
 					<label class="field full">摘要<textarea rows="2" bind:value={post.description} placeholder="文章卡片与搜索结果中的简短描述"></textarea></label>
 					<label class="field">文章路径<input bind:value={post.slug} maxlength={180} placeholder={mobile ? "留空自动生成，如 infra/caddy" : "留空自动生成"}/></label>
 					<label class="field">发布日期<input type="date" value={post.published?.slice(0, 10) ?? ""} onchange={(event) => post.published = event.currentTarget.value}/></label>
-					<label class="field">分类<input bind:value={post.category} placeholder="算法、开发或 Infra"/></label>
+					<label class="field">分类<input bind:value={post.category} placeholder="填写文章分类"/></label>
 					<label class="field">标签<input bind:value={tags} placeholder="用逗号分隔"/></label>
-					<label class="field">系列<input bind:value={post.series}/></label>
+					<label class="field">系列<input bind:value={post.series} list="post-series" placeholder="选择或输入新系列"/></label>
+					<datalist id="post-series">
+						{#each seriesOptions as item (item.id)}
+							<option value={item.name}></option>
+						{/each}
+					</datalist>
 					<label class="field">系列顺序<input type="number" step="1" bind:value={post.seriesOrder}/></label>
 					<div class="cover">
 						<label class="field">封面<input bind:value={post.image} placeholder={mobile ? "/gallery/…、https://… 或 api" : "图片路径、网址或 api"}/></label>
@@ -442,7 +466,7 @@ function complete() {
 				</div>
 				<div class="state">
 					{#if published}
-						<a href={`/posts/${liveSlug}/`} target="_blank" rel="noopener noreferrer">已发布<ExternalLink size={14}/></a>
+						<a href={blogUrl(`/posts/${liveSlug}/`)} target="_blank" rel="noopener noreferrer">已发布<ExternalLink size={14}/></a>
 					{:else if post.id}
 						<span>草稿</span>
 					{/if}
@@ -466,7 +490,7 @@ function complete() {
 					<div class="editor-host" bind:this={host}></div>
 				</div>
 				{#if mode !== "edit"}
-					<EditorPreview body={post.body} slug={post.slug}/>
+					<EditorPreview body={post.body} slug={post.slug} {assetRoot} source={mode === "split" ? editor?.scrollDOM : undefined}/>
 				{/if}
 			</div>
 		</div>

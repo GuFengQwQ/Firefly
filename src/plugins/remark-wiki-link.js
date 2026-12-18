@@ -3,14 +3,9 @@
  * @author CuteLeaf <xiaye@msn.com>
  */
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { slug } from "github-slugger";
-import matter from "gray-matter";
 import { getApiUrlList, processCoverImageSync } from "../utils/image-utils";
 
-const POSTS_DIR = fileURLToPath(new URL("../content/posts/", import.meta.url));
 const MARKDOWN_EXTENSION = /\.(?:md|mdx|markdown)$/i;
 const WIKI_LINK = /!?\[\[([^[\]\n]+)\]\]/g;
 const STANDALONE_WIKI_LINK = /^\[\[([^[\]\n]+)\]\]$/;
@@ -20,8 +15,6 @@ const SKIPPED_NODE_TYPES = new Set([
 	"mdxJsxFlowElement",
 	"mdxJsxTextElement",
 ]);
-
-const frontmatterCache = new Map();
 
 function normalizeContentPath(value) {
 	const contentPath = value
@@ -59,16 +52,6 @@ function createPostUrl(contentPath) {
 }
 
 /**
- * 由文章文件的绝对路径反推 content path。
- */
-function toContentPath(filePath) {
-	return path
-		.relative(POSTS_DIR, filePath)
-		.replaceAll("\\", "/")
-		.replace(MARKDOWN_EXTENSION, "");
-}
-
-/**
  * 还原 Astro glob loader 生成的 entry.id——也就是文章 URL 的唯一来源。
  * loader 在 schema 校验前先读原始 frontmatter，`slug` 存在时直接作为 id，
  * 否则回退到文件路径。注意 `slug` 不在 posts 的 zod schema 里，
@@ -78,144 +61,16 @@ function toPostId(meta) {
 	const declaredSlug =
 		typeof meta.data.slug === "string" ? meta.data.slug.trim() : "";
 
-	return declaredSlug || toContentPath(meta.filePath);
-}
-
-function readMetaFile(filePath) {
-	let stats;
-	try {
-		stats = statSync(filePath);
-	} catch {
-		return null;
-	}
-	if (!stats.isFile()) {
-		return null;
-	}
-
-	const cached = frontmatterCache.get(filePath);
-	if (cached && cached.mtimeMs === stats.mtimeMs) {
-		return cached.meta;
-	}
-
-	let data;
-	try {
-		data = matter(readFileSync(filePath, "utf8")).data ?? {};
-	} catch {
-		return null;
-	}
-
-	const meta = { filePath, data };
-	frontmatterCache.set(filePath, { mtimeMs: stats.mtimeMs, meta });
-	return meta;
-}
-
-function collectPostMetas() {
-	const metas = [];
-	const stack = [POSTS_DIR];
-
-	while (stack.length > 0) {
-		const dir = stack.pop();
-		let entries;
-		try {
-			entries = readdirSync(dir, { withFileTypes: true });
-		} catch {
-			// 目录读不到就跳过；注意这里只包住 readdirSync，
-			// 避免把下面的逻辑错误一起吞掉
-			continue;
-		}
-
-		for (const entry of entries) {
-			const fullPath = path.join(dir, entry.name);
-			if (entry.isDirectory()) {
-				stack.push(fullPath);
-				continue;
-			}
-			if (!MARKDOWN_EXTENSION.test(entry.name)) {
-				continue;
-			}
-			const meta = readMetaFile(fullPath);
-			if (meta) {
-				metas.push(meta);
-			}
-		}
-	}
-
-	return metas;
-}
-
-function findMetaBySlug(metas, target) {
-	return (
-		metas.find(
-			(meta) =>
-				typeof meta.data.slug === "string" && meta.data.slug.trim() === target,
-		) ?? null
-	);
-}
-
-/**
- * 按裸文件名匹配，兼容 Obsidian「尽可能简短的形式」链接格式。
- * 只在全站唯一时接受，重名时要求写出更长的路径。
- */
-function findMetaByBaseName(metas, target) {
-	if (target.includes("/")) {
-		return null;
-	}
-
-	const matches = metas.filter(
-		(meta) =>
-			path.basename(meta.filePath).replace(MARKDOWN_EXTENSION, "") === target,
-	);
-
-	if (matches.length === 1) {
-		return matches[0];
-	}
-	if (matches.length > 1) {
-		console.warn(
-			`[remark-wiki-link] "[[${target}]]" 匹配到多个同名文件，已跳过：${matches
-				.map((meta) => toContentPath(meta.filePath))
-				.join(", ")}。请改写为更长的路径。`,
-		);
-	}
-
-	return null;
+	return declaredSlug || meta.contentPath;
 }
 
 function readPostMeta(contentPath, context) {
-	// Studio provides a per-render snapshot. Never resolve database links to
-	// deleted or unpublished Markdown left in the original checkout.
+	// Snapshot-backed links must never expose unpublished files.
 	if (context.posts instanceof Map) {
 		const post = context.posts.get(contentPath);
-		return post
-			? { filePath: path.join(POSTS_DIR, `${post.slug}.md`), data: post }
-			: null;
+		return post ? { contentPath: post.slug, data: post } : null;
 	}
-
-	const metas = collectPostMetas();
-
-	// 1. frontmatter slug —— 它就是 Astro 的 entry.id，优先级最高
-	const bySlug = findMetaBySlug(metas, contentPath);
-	if (bySlug) {
-		return bySlug;
-	}
-
-	// 2. 文件路径精确匹配
-	const candidates = [
-		`${contentPath}.md`,
-		`${contentPath}.mdx`,
-		`${contentPath}.markdown`,
-		`${contentPath}/index.md`,
-		`${contentPath}/index.mdx`,
-	];
-
-	for (const candidate of candidates) {
-		const meta = readMetaFile(path.join(POSTS_DIR, candidate));
-		if (meta) {
-			return meta;
-		}
-	}
-
-	// 3. 裸文件名兜底
-	return findMetaByBaseName(metas, contentPath);
+	return context.files.readPostMeta?.(contentPath);
 }
 
 function formatPublishedDate(value) {
@@ -282,33 +137,8 @@ function createCoverNode(meta, resolvedPath, context) {
 		return createRemoteCoverImg(image);
 	}
 
-	if (context.posts instanceof Map || !context.currentDir) {
-		return null;
-	}
-
-	const absolutePath = path.resolve(path.dirname(meta.filePath), image);
-	try {
-		if (!statSync(absolutePath).isFile()) {
-			return null;
-		}
-	} catch {
-		return null;
-	}
-
-	const relativePath = path
-		.relative(context.currentDir, absolutePath)
-		.replaceAll("\\", "/");
-	const coverUrl = relativePath.startsWith(".")
-		? relativePath
-		: `./${relativePath}`;
-
-	// 走 Astro 图片管线，width:640 生成小尺寸缩略图
-	return {
-		type: "image",
-		url: coverUrl,
-		alt: "",
-		data: { hProperties: { width: 480 } },
-	};
+	if (context.posts instanceof Map) return null;
+	return context.files.localCover?.(meta, image, context.file);
 }
 
 function parseWikiLinkValue(value) {
@@ -354,11 +184,11 @@ function resolveAlias(parsed, meta) {
 	const noise = new Set([
 		parsed.destination,
 		parsed.contentPath,
-		path.basename(parsed.contentPath),
+		parsed.contentPath.split("/").at(-1),
 	]);
 	if (meta) {
-		noise.add(toContentPath(meta.filePath));
-		noise.add(path.basename(meta.filePath).replace(MARKDOWN_EXTENSION, ""));
+		noise.add(meta.contentPath);
+		noise.add(meta.contentPath.split("/").at(-1));
 	}
 
 	return noise.has(parsed.alias) ? "" : parsed.alias;
@@ -602,11 +432,12 @@ function transformNode(node, context) {
  * post's `entry.id` rather than from the link text, so a bare file name
  * still produces the post's real URL.
  */
-export function remarkWikiLink() {
+export function remarkWikiLink(files = {}) {
 	return (tree, file) => {
 		const context = {
 			posts: file?.data?.astro?.frontmatter?.studioPosts,
-			currentDir: file?.path ? path.dirname(file.path) : null,
+			files,
+			file,
 		};
 		transformNode(tree, context);
 	};

@@ -22,6 +22,7 @@ import {
 	errorMessage,
 	statuses,
 } from "./social";
+import { blogUrl } from "./urls";
 import "./social.css";
 
 const filters = { all: "全部", ...statuses, friend: "友链申请" };
@@ -149,7 +150,7 @@ function turnPage(number: number) {
 						</div>
 						<p dir="auto">{item.body}</p>
 						<div class="row details">
-							<a href={item.path} target="_blank" rel="noopener noreferrer">
+							<a href={blogUrl(item.path)} target="_blank" rel="noopener noreferrer">
 								{item.path === "/friends/" ? "友链页" : item.path}<ArrowUpRight size={14} />
 							</a>
 							{#if item.reason && item.status === "spam"}<span><ShieldAlert size={15} />{item.reason}</span>{/if}

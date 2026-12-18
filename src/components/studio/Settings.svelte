@@ -1,27 +1,59 @@
 <script lang="ts">
-import { Check, Globe, Image, MessagesSquare, RotateCcw } from "lucide-svelte";
+import { Check, Images, RotateCcw, Undo2 } from "lucide-svelte";
 import { onMount, tick } from "svelte";
-import { api, type Settings as SiteSettings, toast } from "./client";
+import Appearance from "./Appearance.svelte";
+import ConfigSlider from "./ConfigSlider.svelte";
+import ConfigSwitch from "./ConfigSwitch.svelte";
+import { api, type Settings, toast } from "./client";
+import ImageLibrary from "./ImageLibrary.svelte";
+import { categories } from "./setting-fields";
+import "./settings.css";
 
-let settings = $state<SiteSettings>();
-let saved = $state<SiteSettings>();
-let busy = $state(false);
+const mobile = document.documentElement.dataset.device === "mobile";
+const fields = categories.map((tab) =>
+	tab.groups.flatMap((group) => group.fields),
+);
+const appearance = categories.length - 1;
+let tabs: HTMLDivElement;
+let settings = $state<Settings>();
+let saved = $state<Settings>();
+let action = $state<"save" | "reset">();
 let error = $state("");
-const modified = $derived(JSON.stringify(settings) !== JSON.stringify(saved));
-const sections = [
-	{ title: "站点信息", icon: Globe },
-	{ title: "评论审核", icon: MessagesSquare },
-	{ title: "图片压缩", icon: Image },
-];
 let section = $state(0);
+let visitedAppearance = $state(false);
+let picture = $state<{
+	key: "avatar" | "desktopWallpaper" | "mobileWallpaper";
+	title: string;
+}>();
+const edits = $derived(
+	fields.map((items) =>
+		items.filter(({ key }) => settings?.[key] !== saved?.[key]),
+	),
+);
+const pending = $derived(edits.flat().length);
+
+function selectImage(url: string) {
+	if (!settings || !picture) return;
+	const { key } = picture;
+	if (key === "avatar") {
+		settings.avatar = url;
+		return;
+	}
+	const lines = settings[key]
+		.split(/\r?\n/)
+		.map((line) => line.trim())
+		.filter(Boolean);
+	if (lines.includes(url)) return toast("壁纸列表中已有这张图片");
+	settings[key] = [...lines, url].join("\n");
+}
 
 async function load() {
 	error = "";
 	try {
-		saved = await api<SiteSettings>("/settings");
+		saved = await api<Settings>("/settings");
 		settings = { ...saved };
-	} catch (e) {
-		error = e instanceof Error ? e.message : "无法加载设置";
+	} catch (reason) {
+		error = reason instanceof Error ? reason.message : "无法加载设置";
 	}
 }
 
@@ -29,131 +61,215 @@ onMount(() => {
 	void load();
 });
 
+async function open(index: number, focus = false) {
+	section = (index + categories.length) % categories.length;
+	if (section === appearance) visitedAppearance = true;
+	await tick();
+	const current = tabs?.querySelector<HTMLButtonElement>(
+		'[aria-selected="true"]',
+	);
+	if (focus) current?.focus({ preventScroll: true });
+	if (mobile && current) {
+		current.scrollIntoView({ block: "nearest", inline: "center" });
+		const top = tabs.closest<HTMLElement>(".main-area");
+		if (top?.scrollTop) top.scrollTop = 0;
+		if (window.scrollY > 0) window.scrollTo(0, 0);
+	}
+}
+
+function shortcut(event: KeyboardEvent) {
+	if (
+		event.defaultPrevented ||
+		event.isComposing ||
+		event.ctrlKey ||
+		event.metaKey ||
+		event.altKey ||
+		document.querySelector("dialog[open]") ||
+		(event.target as Element)?.closest?.(
+			"input,select,textarea,[contenteditable=true]",
+		)
+	)
+		return;
+	const inTabs = event.target instanceof Node && tabs?.contains(event.target);
+	const key = event.key.toLowerCase();
+	if (inTabs && key === "home") void open(0, true);
+	else if (inTabs && key === "end") void open(appearance, true);
+	else if ((!mobile && key === "q") || (inTabs && key === "arrowleft"))
+		void open(section - 1, true);
+	else if ((!mobile && key === "e") || (inTabs && key === "arrowright"))
+		void open(section + 1, true);
+	else return;
+	event.preventDefault();
+}
+
+async function defaults() {
+	if (!settings || action) return;
+	const index = section;
+	action = "reset";
+	try {
+		const original = await api<Settings>("/settings/defaults");
+		for (const { key } of fields[index])
+			Object.assign(settings, { [key]: original[key] });
+		toast(`「${categories[index].title}」已恢复默认值，保存后生效`);
+	} catch (reason) {
+		toast(reason instanceof Error ? reason.message : "无法读取默认值", "error");
+	} finally {
+		action = undefined;
+	}
+}
+
 async function save(event: SubmitEvent) {
 	event.preventDefault();
-	if (!modified || busy) return;
-	// A required field can belong to a different tab in the compact dial.
+	if (!settings || !pending || action) return;
+	// Hidden tabs can contain required fields. Reveal the first invalid control
+	// before requesting the browser's native validation message.
 	const form = event.currentTarget as HTMLFormElement;
 	const invalid = form.querySelector<HTMLInputElement | HTMLTextAreaElement>(
 		"input:invalid, textarea:invalid",
 	);
 	if (invalid) {
-		const sections = Array.from(form.querySelectorAll("section"));
-		section = sections.findIndex((pane) => pane.contains(invalid));
-		await tick();
+		await open(
+			fields.findIndex((items) =>
+				items.some((item) => item.key === invalid.name),
+			),
+		);
 		invalid.reportValidity();
 		return;
 	}
-	busy = true;
+	action = "save";
 	try {
-		saved = await api<SiteSettings>("/settings", {
+		const patch = Object.fromEntries(
+			edits.flat().map(({ key }) => [key, settings?.[key]]),
+		);
+		saved = await api<Settings>("/settings", {
 			method: "PUT",
-			body: JSON.stringify(settings),
+			body: JSON.stringify(patch),
 		});
 		settings = { ...saved };
 		toast("设置已保存");
-	} catch (e) {
-		toast(e instanceof Error ? e.message : "保存失败", "error");
+	} catch (reason) {
+		const message = reason instanceof Error ? reason.message : "保存失败";
+		const field = fields
+			.flat()
+			.find((item) => message.startsWith(`${item.key} `));
+		if (field) {
+			await open(fields.findIndex((items) => items.includes(field)));
+			action = undefined;
+			await tick();
+			form.querySelector<HTMLElement>(`[name="${field.key}"]`)?.focus();
+		}
+		toast(field ? message.replace(field.key, field.title) : message, "error");
 	} finally {
-		busy = false;
+		action = undefined;
 	}
 }
 </script>
 
-{#if error}
-	<div role="alert" class="panel row">{error}<button class="btn" onclick={load}>重新加载</button></div>
-{:else if settings && saved}
-	{@const data = settings}
-	<form onsubmit={save} class="stack preferences" novalidate>
-		<div class="settings-tabs filters" role="group" aria-label="设置分类">
-			{#each sections as group, index}
-				{@const Icon = group.icon}
-				<button class="btn" type="button" class:primary={section === index} aria-pressed={section === index} onclick={() => section = index}>
-					<Icon size={16}/>{group.title}
+<svelte:window onkeydown={shortcut}/>
+
+<div class="settings-panel panel">
+	<div class="config-strip">
+		{#if !mobile}
+			<button type="button" class="config-key" aria-label="上一分类" aria-keyshortcuts="Q" onclick={() => open(section - 1)}>Q</button>
+		{/if}
+		<div class="config-tabs" bind:this={tabs} role="tablist" aria-label="设置分类">
+			{#each categories as tab, index}
+				<button type="button" role="tab" id={"pref-tab-" + index} aria-controls={"pref-pane-" + index}
+					aria-selected={section === index} tabindex={section === index ? 0 : -1} aria-label={tab.title}
+					class:changed={edits[index].length > 0} onclick={() => open(index)}>
+					<img src={tab.icon} alt=""/>
+					<span>{tab.title}</span>
 				</button>
 			{/each}
 		</div>
-		<fieldset class="options" disabled={busy}>
-			<section class="stack panel" class:selected={section === 0}>
-				<h2><Globe size={21} />站点信息</h2>
-				<label class="field">站点标题
-					<input bind:value={data.title} maxlength="80" required />
-				</label>
-				<label class="field">导航栏标题与副标题
-					<input bind:value={data.subtitle} maxlength="64" required />
-				</label>
-				<label class="field">首页横幅标题
-					<input bind:value={data.bannerTitle} maxlength="60" placeholder="留空隐藏横幅标题" />
-				</label>
-				<label class="field">个人签名
-					<input bind:value={data.bio} maxlength="150" />
-				</label>
-				<label class="field">站点描述
-					<textarea rows="3" bind:value={data.description} maxlength="300" required></textarea>
-				</label>
-			</section>
-			<section class="stack panel" class:selected={section === 1}>
-				<h2><MessagesSquare size={21} />评论审核</h2>
-				<label class="switch">
-					允许新评论
-					<input type="checkbox" role="switch" bind:checked={data.commentsEnabled} />
-				</label>
-				<label class="switch">
-					新评论审核后再展示
-					<input type="checkbox" role="switch" bind:checked={data.moderateAll} />
-				</label>
-				<label class="field">广告关键词
-					<textarea maxlength="2000" rows="3" bind:value={data.spamKeywords} placeholder="每行一个，或以逗号分隔"></textarea>
-					<small class="muted">命中关键词的评论会被标为疑似广告，等待你复核。</small>
-				</label>
-			</section>
-			<section class="stack panel photos" class:selected={section === 2}>
-				<h2><Image size={21} />图片压缩</h2>
-				<div class="sliders">
-					<label class="field">最长边（像素）
-						<input type="number" required min="640" max="4096" bind:value={data.imageMaxEdge} />
-						<small class="muted">可设为 640 至 4096 像素。较小的图片会保留原尺寸。</small>
-					</label>
-					<label class="field">
-						<span>WebP 质量 <strong>{data.imageQuality}</strong></span>
-						<input type="range" min="40" max="95" bind:value={data.imageQuality} />
-						<small class="muted">数值越大，画质越清晰，文件通常也越大。仅影响新上传的图片。</small>
-					</label>
+		{#if !mobile}
+			<button type="button" class="config-key" aria-label="下一分类" aria-keyshortcuts="E" onclick={() => open(section + 1)}>E</button>
+		{/if}
+	</div>
+	<form onsubmit={save} hidden={section === appearance} novalidate>
+		{#if error}
+			<div role="alert" class="row">{error}<button type="button" class="config-button" onclick={load}>重新加载</button></div>
+		{:else if settings && saved}
+			{@const data = settings}
+			{#each categories.slice(0, appearance) as tab, index}
+				<div class="config-page" role="tabpanel" aria-labelledby={"pref-tab-" + index}
+					id={"pref-pane-" + index} hidden={section !== index}>
+					<fieldset disabled={!!action}>
+						{#each tab.groups as group}
+							<h2 class="config-heading">{group.heading}</h2>
+							{#each group.fields as field}
+								{@const name = field.key}
+								{@const id = `pref-${name}`}
+								{@const imageKey = name === "avatar" || name === "desktopWallpaper" || name === "mobileWallpaper" ? name : undefined}
+								<div class="config-item" class:changed={data[name] !== saved[name]} class:picture={!!imageKey}>
+									<span>{field.title}
+										{#if field.hint}<small>{field.hint}</small>{/if}
+									</span>
+									{#if field.kind === "toggle"}
+										<ConfigSwitch {id} {name} title={field.title} checked={data[field.key]}
+											change={(checked: boolean) => data[field.key] = checked} />
+									{:else if field.kind === "select"}
+										<select {id} {name} aria-label={field.title} value={data[field.key]}
+											onchange={event => Object.assign(data, { [field.key]: event.currentTarget.value })}>
+											{#each field.options as [value, label]}
+												<option {value}>{label}</option>
+											{/each}
+										</select>
+									{:else if field.kind === "number"}
+										{#if field.slider}
+											{@const hue = name === "hue" || name === "lightHue"}
+											<ConfigSlider {id} {name} title={field.title} min={field.min} max={field.max}
+												unit={hue ? "°" : ""} bind:value={data[field.key]}/>
+										{:else}
+											<input {id} type="number" {name} aria-label={field.title} required min={field.min} max={field.max} bind:value={data[field.key]}/>
+										{/if}
+									{:else}
+										{@const required = typeof field.required === "function" ? field.required(data) : !!field.required}
+										{#if field.rows}
+											<textarea {id} {name} {required} aria-label={field.title} rows={field.rows} maxlength={field.max}
+												bind:value={data[field.key]} placeholder={field.placeholder}></textarea>
+										{:else if field.key === "siteStartDate"}
+											<input {id} type="date" {name} {required} aria-label={field.title} max="9999-12-31" bind:value={data.siteStartDate}/>
+										{:else}
+											<input {id} {name} {required} aria-label={field.title} maxlength={field.max} bind:value={data[field.key]}
+												pattern={name === "bilibiliUid" ? "[0-9]+" : undefined}
+												inputmode={name === "bilibiliUid" ? "numeric" : undefined} placeholder={field.placeholder}/>
+										{/if}
+									{/if}
+									{#if imageKey}
+										<button type="button" class="config-button" title="从图库选择" aria-label={`从图库选择${field.title}`}
+											onclick={() => picture = { key: imageKey, title: field.title }}>
+											<Images size={16}/><span>图库</span>
+										</button>
+									{/if}
+								</div>
+							{/each}
+						{/each}
+					</fieldset>
 				</div>
-			</section>
-		</fieldset>
-		<footer class="row">
-			<span role="status" class="muted">{modified ? "有未保存的更改" : "已保存"}</span>
-			<button type="button" class="btn" disabled={!modified || busy}
-				onclick={() => { if (saved) settings = { ...saved }; }}>
-				<RotateCcw size={16}/>撤销更改
-			</button>
-			<button class="btn primary" disabled={!modified || busy}><Check size={18}/>{busy ? "保存中…" : "保存设置"}</button>
-		</footer>
+			{/each}
+			<footer class="config-actions">
+				<button type="button" class="config-button" disabled={!!action} onclick={defaults} title="恢复当前分类的默认值">
+					<RotateCcw size={15}/>{action === "reset" ? "读取中…" : "本页默认"}
+				</button>
+				<span role="status">{pending ? `${pending} 项待保存` : "已保存"}</span>
+				<button type="button" class="config-button" disabled={!pending || !!action} title="撤销所有未保存的站点设置"
+					onclick={() => { if (saved) settings = { ...saved }; }}>
+					<Undo2 size={16}/>撤销更改
+				</button>
+				<button type="submit" class="config-button save" disabled={!pending || !!action}>
+					<Check size={16}/>{action === "save" ? "保存中…" : "保存设置"}
+				</button>
+			</footer>
+		{:else}
+			<div class="empty" role="status">正在加载设置…</div>
+		{/if}
 	</form>
-{:else}
-	<div class="empty" role="status">正在加载设置…</div>
-{/if}
-
-<style>
-	.settings-tabs { display: none; }
-	.options, .sliders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-	.options { margin: 0; padding: 0; border: 0; min-width: 0; }
-	.photos { grid-column: 1 / -1; }
-	h2, .switch { display: flex; align-items: center; gap: 12px; }
-	h2 { margin: 0; font-size: 1.1rem; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-	h2 :global(svg), strong { color: var(--accent); }
-	strong { float: right; font-variant-numeric: tabular-nums; }
-	.switch { justify-content: space-between; min-height: 44px; cursor: pointer; }
-	.switch input { appearance: none; cursor: pointer; margin: 0; padding: 3px; width: 48px; height: 28px; background: var(--soft); border: 1px solid var(--line); border-radius: var(--radius); }
-	.switch input::before { display:block; content: ""; width: 20px; height: 20px; background: var(--muted); border-radius: inherit; transition: transform 180ms ease; }
-	.switch input:checked { background: var(--accent); }
-	.switch input:checked::before { transform: translateX(20px); background: var(--on-accent); }
-	input[type="range"] { margin: 0; padding: 0; width: 100%; height: 42px; accent-color: var(--accent); background: transparent; border: none; }
-	small { line-height: 1.6; }
-	footer { justify-content: flex-end; }
-	footer span { margin-right: auto; font-size: .85rem; }
-	:global(html[data-device="mobile"]) .options, :global(html[data-device="mobile"]) .sliders { grid-template-columns: minmax(0, 1fr); }
-	:global(html[data-device="mobile"]) footer span { width: 100%; }
-	:global(html[data-device="mobile"]) .switch input { border-radius: 999px; }
-</style>
+	{#if picture}
+		<ImageLibrary title={`选择${picture.title}`} onSelect={selectImage} onClose={() => picture = undefined}/>
+	{/if}
+	<div class="config-page" role="tabpanel" aria-labelledby={"pref-tab-" + appearance}
+		id={"pref-pane-" + appearance} hidden={section !== appearance}>
+		{#if visitedAppearance}<Appearance />{/if}
+	</div>
+</div>

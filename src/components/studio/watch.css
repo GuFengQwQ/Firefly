@@ -18,6 +18,9 @@
     transform-origin:center;
     transform-style:preserve-3d;
 }
+/* The instrument and map share a depth plane. In oblique views Chromium
+   can otherwise deliver map clicks to the empty instrument instead. */
+.watch-screen .instrument {pointer-events:none}
 .hud-plane{pointer-events:none;transform:var(--projection)}
 .focused .hud-plane{transform:none;z-index:2}
 .watch-controls,.watch-traces {
@@ -29,12 +32,13 @@
 .watch-controls :is(button,a) {pointer-events:auto}
 .watch-land {
     position:absolute;
+    pointer-events:auto;
     left:50%;top:50%;
     width:750px;height:750px;
     margin:-375px;
     overflow:hidden;
     border-radius:50%;
-    transform: translate3d(0,-1.13px,0) scale(1.2953);
+    transform: scale(1.2953);
     background:#212121;
     transition:opacity .25s;
 }
@@ -89,9 +93,8 @@
     overscroll-behavior:contain;
     scrollbar-width:thin;
     scrollbar-color:#ffe358 #3338;
-    animation:unfold-panel .22s cubic-bezier(.2,.8,.2,1);
 }
-@keyframes unfold-panel {from{opacity:0;transform:translateY(15px) scale(.96)}to{opacity:1;transform:none}}
+
 .projection-mask {position:fixed;inset:0;background:#080808af;z-index:1}
 .dial-pane.expanded {
     width:1152px;height:744px;
@@ -136,3 +139,69 @@
 @keyframes ignite {0%,66.667%{opacity:0}33.333%,100%{opacity:1}}
 @keyframes key-lift {from{translate:var(--from,0 0 -50px)}}
 @keyframes extend-track {from{opacity:0;scale:1 .33}}
+
+/* Draw the header, scan the projection plane, then let its brackets settle.
+   The animation never remounts a module on maximize or replaces the camera. */
+.projection-scan {display:none}
+@media (prefers-reduced-motion:no-preference) {
+    .with-panel .dial-head>div:after {
+        animation:panel-trace .5s cubic-bezier(.23,.87,.25,1);
+        transform-origin:left;
+    }
+    .watch-module {
+        animation:project-panel .36s cubic-bezier(.16,.74,.14,1);
+        transform-origin:50% 0;
+    }
+    .watch-module.expanded {animation-name:project-large}
+    .projection-mask {animation:watch-on .24s ease-out}
+    .projection-scan {
+        display:block;
+        position:absolute;
+        inset:61px -6px auto;
+        height:375px;
+        pointer-events:none;
+        overflow:hidden;
+        z-index:3;
+        animation:panel-lock .46s ease-out both;
+    }
+    .expanded .projection-scan {inset:81px 19px auto;height:640px}
+    .projection-scan::before {
+        content:"";
+        position:absolute;
+        inset:0;
+        background:linear-gradient(180deg,transparent 72%,#ffe35210 91%,#ffeb8b42 100%);
+        box-shadow:inset 0 -1px #fff9be,inset 0 -2px #ffdd41;
+        animation:panel-scan .38s cubic-bezier(.22,.7,.18,1) both;
+    }
+    .projection-scan i {
+        position:absolute;
+        width:13px;
+        height:100%;
+        background:linear-gradient(#ffea63 0 2px,transparent 2px calc(100% - 2px),#ffea63 calc(100% - 2px));
+    }
+    .projection-scan i:first-child{left:0;border-left:2px solid #fff7}
+    .projection-scan i:last-child{right:0;border-right:2px solid #fff7}
+    .watch-module dialog[open] {animation:project-large .23s cubic-bezier(.18,.8,.2,1)}
+    .watch-module dialog[open]::backdrop {animation:watch-on .2s ease-out}
+}
+@keyframes panel-trace {
+    0% {scale:0 1}
+    38% {scale:10 1}
+    100% {scale:1 1}
+}
+@keyframes project-panel {
+    from {clip-path:inset(0 0 99%);opacity:.15;transform:perspective(560px) rotateX(-13deg) scale(.97)}
+    62% {clip-path:inset(0);opacity:.96}
+    to {clip-path:inset(0);opacity:1;transform:none}
+}
+@keyframes project-large {
+    from {opacity:.18;scale:.95;translate:0 8px}
+    to {opacity:1;scale:1;translate:none}
+}
+@keyframes panel-scan {from{transform:translateY(-100%)}to{transform:translateY(0)}}
+@keyframes panel-lock {
+    0% {opacity:0;scale:.89 1}
+    21% {opacity:1;scale:.995 1}
+    58% {opacity:.84;scale:1 1}
+    100% {opacity:0;visibility:hidden}
+}

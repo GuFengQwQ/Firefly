@@ -5,15 +5,15 @@ import express from "express";
 import { slug as githubSlug } from "github-slugger";
 import { parse } from "yaml";
 import type { Post } from "../src/components/studio/client.ts";
+import { postPath, slugPattern } from "../src/utils/post-path.ts";
 import { HttpError, type StudioContext } from "./context.ts";
 import { renderMarkdown } from "./markdown.ts";
+import { installSeries } from "./series.ts";
 
 type Rendered = Awaited<ReturnType<typeof renderMarkdown>>;
 type Published = Post & Pick<Rendered, "words" | "minutes" | "excerpt">;
 type Input = Record<string, unknown>;
 const columns = "id,slug,title,published,updated,draft,pinned,meta,body";
-const slugPattern = /^[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*$/u;
-const postPath = (slug: string) => `/posts/${slug}/`;
 
 function checkInput(value: unknown): asserts value is Input {
 	if (!value || typeof value !== "object" || Array.isArray(value))
@@ -25,6 +25,13 @@ function text(value: unknown, name: string, max: number) {
 	if (typeof value !== "string" || value.length > max || value.includes("\0"))
 		throw new HttpError(400, `${name}必须是长度不超过 ${max} 的文本`);
 	return value.trim();
+}
+
+function validateSlug(value: unknown) {
+	const slug = text(value, "路径", 180);
+	if (!slugPattern.test(slug))
+		throw new HttpError(400, "路径仅支持文字、数字、连字符、下划线和分层斜杠");
+	return slug;
 }
 
 function markdown(value: unknown) {
@@ -55,15 +62,14 @@ function normalize(input: Input, previous?: Post): Omit<Post, "id"> {
 	const title = text(data.title, "标题", 200);
 	if (!title) throw new HttpError(400, "请填写标题");
 	if (data.password) throw new HttpError(400, "暂不支持加密文章，请勿直接公开");
-	const slug =
+	const slug = validateSlug(
 		text(data.slug, "路径", 180) ||
-		previous?.slug ||
-		githubSlug(title)
-			.replace(/[^\p{L}\p{N}_-]/gu, "")
-			.slice(0, 160) ||
-		`post-${Date.now()}`;
-	if (!slugPattern.test(slug))
-		throw new HttpError(400, "路径仅支持文字、数字、连字符、下划线和分层斜杠");
+			previous?.slug ||
+			githubSlug(title)
+				.replace(/[^\p{L}\p{N}_-]/gu, "")
+				.slice(0, 160) ||
+			`post-${Date.now()}`,
+	);
 	const body = markdown(data.body);
 	const { draft = true, pinned = false, tags = [] } = data;
 	if (typeof draft !== "boolean" || typeof pinned !== "boolean")
@@ -109,8 +115,9 @@ function normalize(input: Input, previous?: Post): Omit<Post, "id"> {
 }
 
 function toPost(row: Record<string, SQLOutputValue>): Post {
+	const { assetRoot: _root, ...meta } = JSON.parse(String(row.meta));
 	return {
-		...JSON.parse(String(row.meta)),
+		...meta,
 		id: Number(row.id),
 		slug: String(row.slug),
 		title: String(row.title),
@@ -122,6 +129,40 @@ function toPost(row: Record<string, SQLOutputValue>): Post {
 	};
 }
 
+// Keep the Markdown file's directory independent of the current page route.
+// This private value is only used to resolve relative images and downloads.
+function attachmentRoot(db: DatabaseSync, slug: string) {
+	const root = db
+		.prepare(
+			"SELECT json_extract(meta,'$.assetRoot') AS root FROM posts WHERE slug=?",
+		)
+		.get(slug)?.root;
+	return typeof root === "string" ? root : slug;
+}
+
+// Both editor saves and moves run this in the same transaction as the post
+// update. A detached discussion must never become part of another article.
+function relocate(db: DatabaseSync, slug: string, previous?: Post) {
+	if (slug === previous?.slug) return;
+	if (db.prepare("SELECT 1 FROM posts WHERE slug=?").get(slug))
+		throw new HttpError(409, "该文章路径已被占用，请更换路径");
+	if (
+		!db
+			.prepare(
+				"SELECT 1 FROM sqlite_master WHERE type='table' AND name='comments'",
+			)
+			.get()
+	)
+		return;
+	if (db.prepare("SELECT 1 FROM comments WHERE path=?").get(postPath(slug)))
+		throw new HttpError(409, "该路径保留了旧文章的评论，请更换路径");
+	if (previous)
+		db.prepare("UPDATE comments SET path=? WHERE path=?").run(
+			postPath(slug),
+			postPath(previous.slug),
+		);
+}
+
 function write(
 	db: DatabaseSync,
 	post: Omit<Post, "id">,
@@ -130,6 +171,7 @@ function write(
 ) {
 	const { slug, title, published, updated, draft, pinned, body, ...meta } =
 		post;
+	const assetRoot = previous && attachmentRoot(db, previous.slug);
 	const values = [
 		slug,
 		title,
@@ -137,30 +179,13 @@ function write(
 		updated,
 		Number(draft),
 		Number(pinned),
-		JSON.stringify(meta),
+		JSON.stringify(
+			assetRoot && assetRoot !== slug ? { ...meta, assetRoot } : meta,
+		),
 		body,
 		rendered ? JSON.stringify(rendered) : null,
 	];
-	if (
-		db
-			.prepare("SELECT 1 FROM posts WHERE slug=? AND id<>?")
-			.get(slug, previous?.id ?? 0)
-	)
-		throw new HttpError(409, "该文章路径已被占用，请更换路径");
-	// Keep comment threads with their article when changing its URL. Never
-	// attach an orphaned discussion to a different article by slug reuse.
-	const moveComments =
-		previous?.slug !== slug &&
-		db
-			.prepare(
-				"SELECT 1 FROM sqlite_master WHERE type='table' AND name='comments'",
-			)
-			.get();
-	if (
-		moveComments &&
-		db.prepare("SELECT 1 FROM comments WHERE path=?").get(postPath(slug))
-	)
-		throw new HttpError(409, "该路径保留了旧文章的评论，请更换路径");
+	relocate(db, slug, previous);
 	if (!previous) {
 		const result = db
 			.prepare(
@@ -176,6 +201,11 @@ function write(
 		)
 		.run(...values, previous.id, previous.updated);
 	if (!result.changes) throw conflict();
+	remember(db, previous);
+	return previous.id;
+}
+
+function remember(db: DatabaseSync, previous: Post) {
 	// Store the source only. Restore by saving a snapshot as a new revision,
 	// so a restore receives the same validation and re-rendering as any edit.
 	db.prepare("INSERT INTO post_history(post_id,snapshot) VALUES (?,?)").run(
@@ -185,12 +215,6 @@ function write(
 	db.prepare(`DELETE FROM post_history WHERE id IN (
 		SELECT id FROM post_history WHERE post_id=? ORDER BY id DESC LIMIT -1 OFFSET 15
 	)`).run(previous.id);
-	if (moveComments)
-		db.prepare("UPDATE comments SET path=? WHERE path=?").run(
-			postPath(slug),
-			postPath(previous.slug),
-		);
-	return previous.id;
 }
 
 function conflict() {
@@ -308,8 +332,48 @@ export async function installPosts({ app, admin, db, dataDir }: StudioContext) {
 		if (!row) throw new HttpError(404, "文章不存在");
 		return toPost(row);
 	}
-	function render(body: string, slug: string, cancelled?: () => boolean) {
-		const links = posts().map(
+	const { series, ensureSeries } = installSeries({
+		db,
+		admin,
+		find,
+		validateSlug,
+		mutate(work) {
+			const result = transaction(db, work);
+			cache = undefined;
+			return result;
+		},
+		update(id, location) {
+			// A move does not rewrite the source or change publication status.
+			// Record a revision and make an open editor detect the conflict.
+			const previous = find(String(id));
+			if (
+				Object.entries(location).every(
+					([key, value]) => previous[key as keyof Post] === value,
+				)
+			)
+				return;
+			const updated = new Date(
+				Math.max(Date.now(), Date.parse(previous.updated) + 1),
+			).toISOString();
+			const { slug = previous.slug, ...meta } = location;
+			if (slug !== previous.slug)
+				Object.assign(meta, { assetRoot: attachmentRoot(db, previous.slug) });
+			relocate(db, slug, previous);
+			db.prepare(
+				"UPDATE posts SET slug=?,updated=?,meta=json_patch(meta,?) WHERE id=?",
+			).run(
+				slug,
+				updated,
+				JSON.stringify(meta, (_key, value) =>
+					value === undefined ? null : value,
+				),
+				id,
+			);
+			remember(db, previous);
+		},
+	});
+	function postLinks() {
+		return posts().map(
 			({ slug, title, image, description, published, category, tags }) => ({
 				slug,
 				title,
@@ -320,14 +384,24 @@ export async function installPosts({ app, admin, db, dataDir }: StudioContext) {
 				tags,
 			}),
 		);
-		return renderMarkdown(body, slug, links, cancelled);
 	}
+	admin.get("/post-links", (_req, res) => res.json(postLinks()));
 	async function save(input: unknown, previous?: Post) {
 		checkInput(input);
 		if (previous && input.updated !== previous.updated) throw conflict();
 		const post = normalize(input, previous);
-		const result = post.draft ? null : await render(post.body, post.slug);
-		const id = transaction(db, () => write(db, post, result, previous));
+		const result = post.draft
+			? null
+			: await renderMarkdown(
+					post.body,
+					post.slug,
+					postLinks(),
+					attachmentRoot(db, previous?.slug ?? post.slug),
+				);
+		const id = transaction(db, () => {
+			ensureSeries(post.series);
+			return write(db, post, result, previous);
+		});
 		cache = undefined;
 		return { id, ...post };
 	}
@@ -340,7 +414,11 @@ export async function installPosts({ app, admin, db, dataDir }: StudioContext) {
 				.map(toPost),
 		);
 	});
-	admin.get("/posts/:id", (req, res) => res.json(find(req.params.id)));
+	admin.get("/posts/:id", (req, res) => {
+		const item = find(req.params.id);
+		const assetRoot = attachmentRoot(db, item.slug);
+		res.json(assetRoot === item.slug ? item : { ...item, assetRoot });
+	});
 	admin.get("/posts/:id/history", (req, res) => {
 		const { id } = find(req.params.id);
 		res.json(
@@ -364,15 +442,5 @@ export async function installPosts({ app, admin, db, dataDir }: StudioContext) {
 		cache = undefined;
 		res.json({ ok: true });
 	});
-	admin.post("/preview", async (req, res) => {
-		checkInput(req.body);
-		const slug = text(req.body.slug, "路径", 180);
-		const { html } = await render(
-			markdown(req.body.body),
-			slugPattern.test(slug) ? slug : "preview",
-			() => res.destroyed,
-		);
-		if (!res.destroyed) res.json({ html });
-	});
-	return { posts, rendered, publicPosts };
+	return { posts, rendered, publicPosts, series };
 }

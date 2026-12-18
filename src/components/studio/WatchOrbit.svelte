@@ -133,6 +133,8 @@ const spins = segments.map(() => motion(360, 10, 24));
 /* Each opening track drives scale and rotation independently. The cubic
    controls come from the weighted scale keys of watch_in01. */
 .channel {
+	--depth: 0px;
+	translate: calc(var(--axis-x, 0) * var(--depth)) calc(var(--axis-y, .4) * var(--depth)) var(--depth);
 	--curve: cubic-bezier(.333333, 0, 0, 1);
 	--ease: linear(0,.006,.023,.054,.101,.17,.269,.41,.625,1);
 	animation:
@@ -145,8 +147,7 @@ const spins = segments.map(() => motion(360, 10, 24));
 	from { scale: var(--start, 0) }
 	to { scale: 1 }
 }
-/* Keep the projected y-coordinate of the source z-plane while lifting
-   decals over the map. The samples follow tan(pitch) during watch_in01. */
+/* Retain the opening motion and settle each layer on the shared view ray. */
 @keyframes depth {
 	from { translate: var(--entry, none) }
 }
@@ -194,7 +195,7 @@ const spins = segments.map(() => motion(360, 10, 24));
 	--start: .5;
 	--angle: 10deg;
 	--ease: linear(0,.009,.027,.055,.098,.157,.241,.361,.547,1);
-	translate: 0 95px -100px;
+	--depth: -100px;
 	--entry: 0 95px -100px;
 }
 .wing {
@@ -218,7 +219,7 @@ const spins = segments.map(() => motion(360, 10, 24));
 	--duration: .566667s;
 	--excursion: 25deg;
 	--entry: 7px -51px -122px;
-	translate: var(--entry);
+	--depth: -122px;
 }
 .equipring {
 	transform: rotate(37.6deg) translate(.327px,.966px);
@@ -263,7 +264,7 @@ const spins = segments.map(() => motion(360, 10, 24));
 
 .well {
 	--duration: .55s;
-	translate: 0 2px 2px;
+	--depth: 2px;
 	--entry: 0 118px 2px;
 	animation-name: deploy, none, none, depth;
 }
@@ -273,12 +274,11 @@ const spins = segments.map(() => motion(360, 10, 24));
 	box-sizing: border-box;
 	border: 2px solid #ffd54296;
 }
-/* Place translucent graphics on top of the terrain disk in CSS depth
-   order, correcting their y-origin for the oblique camera projection. */
+/* Center the grid on the same axis as the concentric rings. */
 .grid-dots {
 	--w: 887.7px;
 	background-image: url("../../assets/studio-orbit/deco_04.png");
-	transform: translate3d(0, -1px, 1px) rotate(-3.1deg);
+	transform: rotate(-3.1deg);
 	opacity: var(--grid-opacity, .2);
 }
 .inner {
@@ -286,7 +286,7 @@ const spins = segments.map(() => motion(360, 10, 24));
 	--curve: cubic-bezier(.66315,-.001,0,1);
 	--angle: -80deg;
 	--ease: linear(0,.032,.171,.608,.95,.956,.967,.98,.994,1);
-	translate: 0 90px 4px;
+	--depth: 4px;
 	--entry: 0 460px 4px;
 }
 .blue {
@@ -323,7 +323,7 @@ const spins = segments.map(() => motion(360, 10, 24));
 	--duration: .566667s;
 	--angle: 60deg;
 	--ease: linear(0,.004,.018,.042,.082,.141,.228,.36,.59,1);
-	translate: 0 28px 14px;
+	--depth: 14px;
 	--entry: 0 28px 14px;
 }
 .arc {
@@ -342,7 +342,7 @@ const spins = segments.map(() => motion(360, 10, 24));
 	--duration: .266667s;
 	--angle: 8deg;
 	--ease: linear(0,.011,.031,.063,.111,.178,.275,.418,.648,1);
-	translate: 0 45px 44px;
+	--depth: 44px;
 	--entry: 0 175px 44px;
 }
 .arm {
@@ -358,7 +358,7 @@ const spins = segments.map(() => motion(360, 10, 24));
 	animation: spin var(--speed) linear .75s infinite var(--spin);
 }
 .segments {
-	transform: translate3d(0,15px,50px) rotateY(180deg) scale3d(.925,.925,.925);
+	transform: translate3d(calc(var(--axis-x, 0) * 50px),calc(var(--axis-y, .4) * 50px),50px) rotateY(180deg) scale3d(.925,.925,.925);
 }
 .stripe {
 	--w: 253px;

@@ -4,7 +4,9 @@ import {
 	Copy,
 	Download,
 	FileText,
+	FolderInput,
 	History,
+	Layers,
 	Pencil,
 	Pin,
 	Plus,
@@ -14,10 +16,13 @@ import {
 	X,
 } from "lucide-svelte";
 import { onMount } from "svelte";
+import { postPath } from "../../utils/post-path";
 import { api, type Post, toast } from "./client";
 import EditorPreview from "./EditorPreview.svelte";
 import { downloadMarkdown } from "./editor-files";
 import RemoveDialog from "./RemoveDialog.svelte";
+import SeriesDialog from "./SeriesDialog.svelte";
+import { blogUrl } from "./urls";
 import "./social.css";
 
 const tabs = ["全部", "已发布", "草稿"];
@@ -34,6 +39,7 @@ let confirmRestore = $state(false);
 let historyError = $state("");
 let revisions: HTMLDialogElement;
 let removal: RemoveDialog;
+let series: SeriesDialog;
 const draftCount = $derived(items.filter((item) => item.draft).length);
 const counts = $derived([items.length, items.length - draftCount, draftCount]);
 const version = $derived(versions[index]);
@@ -43,7 +49,13 @@ const results = $derived(
 		(item) =>
 			(!tab || item.draft === (tab === 2)) &&
 			(!needle ||
-				[item.title, item.category, item.series, ...item.tags]
+				[
+					item.title,
+					postPath(item.slug),
+					item.category,
+					item.series,
+					...item.tags,
+				]
 					.join(" ")
 					.toLowerCase()
 					.includes(needle)),
@@ -51,7 +63,6 @@ const results = $derived(
 );
 const date = (iso: string) =>
 	new Date(iso).toLocaleString("zh-CN", { hour12: false });
-const path = (post: Post) => `/posts/${post.slug}/`;
 
 async function load() {
 	error = "";
@@ -78,9 +89,7 @@ onMount(() => {
 
 async function copy(item: Post) {
 	try {
-		await navigator.clipboard.writeText(
-			new URL(path(item), location.origin).href,
-		);
+		await navigator.clipboard.writeText(blogUrl(postPath(item.slug)));
 		toast("已复制文章链接");
 	} catch {
 		toast("无法复制，请检查浏览器剪贴板权限", "error");
@@ -146,10 +155,11 @@ async function restore() {
 
 <div class="stack">
 	<div class="toolbar">
-		<label class="social-search">
+		<label class="social-search article-search">
 			<Search size={18}/>
-			<input type="search" placeholder="搜索标题、分类、标签" aria-label="搜索文章" bind:value={query} />
+			<input type="search" placeholder="搜索标题、路径、分类、标签" aria-label="搜索文章" bind:value={query} />
 		</label>
+		<button class="btn" disabled={busy || loading || !!error} onclick={() => series.open()}><Layers size={16}/>管理系列</button>
 		<a class="btn primary" href="#editor"><Plus size={18}/>写文章</a>
 	</div>
 	{#if error}
@@ -182,14 +192,16 @@ async function restore() {
 							{#if item.draft}<span class="badge">草稿</span>{/if}
 						</div>
 						<small class="muted">{item.category || "未分类"} · 更新于 <time datetime={item.updated}>{date(item.updated)}</time></small>
+						{#if item.series}<button class="series-link" title="管理系列" disabled={busy} onclick={() => series.open(undefined,item.series)}><Layers size={13}/>{item.series}</button>{/if}
 						{#if item.tags.length}
 							<div class="row">{#each item.tags as tag}<span class="badge">{tag}</span>{/each}</div>
 						{/if}
 					</div>
 					<div class="social-actions">
 						<a class="btn" href={"#editor/" + item.id}><Pencil size={16}/>编辑</a>
+						<button class="btn" title="移动文章" aria-label={"移动文章 " + item.title} disabled={busy} onclick={() => series.open(item)}><FolderInput size={16}/></button>
 						{#if !item.draft}
-							<a class="btn" href={path(item)} target="_blank" rel="noopener noreferrer" title="查看文章" aria-label={"查看文章 " + item.title}>
+							<a class="btn" href={blogUrl(postPath(item.slug))} target="_blank" rel="noopener noreferrer" title="查看文章" aria-label={"查看文章 " + item.title}>
 								<ArrowUpRight size={17}/>
 							</a>
 							<button class="btn" title="复制链接" aria-label={"复制链接 " + item.title} onclick={() => copy(item)}><Copy size={16}/></button>
@@ -209,6 +221,7 @@ async function restore() {
 </div>
 
 <RemoveDialog bind:this={removal}/>
+<SeriesDialog bind:this={series} {items} reload={load}/>
 <dialog class="social-dialog" bind:this={revisions} aria-labelledby="revisions-title"
 	oncancel={(event) => { if (busy && confirmRestore) event.preventDefault(); }}
 	onclose={() => { selected = undefined; versions = []; }}>
@@ -260,6 +273,10 @@ async function restore() {
 	.social-content a { min-width: 0; max-width: 100%; }
 	.social-content strong { overflow-wrap: anywhere; }
 	.social-content .badge { white-space: normal; max-width: 100%; }
+	.series-link { display: inline-flex; align-items: center; gap: 5px; width: fit-content; text-align: left; font-size: .88em; overflow-wrap: anywhere; }
+	.series-link:hover { text-decoration: underline; }
+	:global(.watch-module) .social-list article .social-content { flex-basis: 175px; }
+	:global(html[data-device="mobile"]) .article-search { flex-basis: 100%; }
 	.document { height: clamp(210px, 40dvh, 550px); border: 1px solid var(--line); overflow: hidden; border-radius: var(--radius); }
 	dialog.social-dialog { width: min(52rem, 94vw); }
 	:global(html[data-device="mobile"]) .cover { display: none; }

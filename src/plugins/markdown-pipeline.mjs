@@ -4,42 +4,22 @@ import { pluginLanguageLogo } from "ec-lang-logo"; /* Language Logo */
 import { pluginCollapsible } from "expressive-code-collapsible"; /* Collapsible */
 import { pluginLanguageBadge } from "expressive-code-language-badge"; /* Language Badge */
 import "katex/dist/contrib/mhchem.mjs"; // 加载 mhchem 扩展
-import rehypeAutolinkHeadings from "rehype-autolink-headings";
-import rehypeCallouts from "rehype-callouts";
 import rehypeCodeGroup from "rehype-code-group"; /* Tab 代码块 */
 import { fullEmojiResolver } from "rehype-code-group/emoji";
-import remarkPackageManagers from "rehype-code-group/package-managers";
-import remarkCodeGroup from "rehype-code-group/remark";
-import rehypeComponents from "rehype-components"; /* Render the custom directive content */
 import rehypeKatex from "rehype-katex";
-import rehypeSlug from "rehype-slug";
-import remarkAdmonitionToBlockquoteCallout from "remark-admonition-to-blockquote-callout";
-import remarkDirective from "remark-directive"; /* Handle directives */
-import remarkMath from "remark-math";
-import remarkSectionize from "remark-sectionize";
-import {
-	expressiveCodeConfig,
-	mermaidConfig,
-	plantumlConfig,
-	siteConfig,
-} from "../config";
+import { expressiveCodeConfig, mermaidConfig, plantumlConfig } from "../config";
 import I18nKey from "../i18n/i18nKey";
 import { i18n } from "../i18n/translation";
-import { GithubCardComponent } from "./rehype-component-github-card.mjs";
+import { markdownSyntax } from "./markdown-syntax.mjs";
 import { rehypeDiagramPanZoom } from "./rehype-diagram-panzoom.mjs";
 import rehypeEmailProtection from "./rehype-email-protection.mjs";
-import rehypeExternalLinks from "./rehype-external-links.mjs";
-import rehypeFigure from "./rehype-figure.mjs";
-import rehypeImageReferrerPolicy from "./rehype-image-referrerpolicy.mjs";
 import { rehypeMermaid } from "./rehype-mermaid.mjs";
 import { rehypePlantuml } from "./rehype-plantuml.mjs";
-import { parseDirectiveNode } from "./remark-directive-rehype.js";
 import { remarkExcerpt } from "./remark-excerpt.js";
-import { remarkImageGrid } from "./remark-image-grid.js";
+import { remarkFileWikiLink } from "./remark-file-wiki-link.js";
 import { remarkMermaid } from "./remark-mermaid.js";
 import { remarkPlantuml } from "./remark-plantuml.js";
 import { remarkReadingTime } from "./remark-reading-time.mjs";
-import { remarkWikiLink } from "./remark-wiki-link.js";
 
 // Shared by Astro at build time and the author-only Node renderer. Return fresh
 // plugin lists because Astro augments them with its own asset handlers.
@@ -119,88 +99,23 @@ export function codeOptions() {
 	};
 }
 
-/**
- * @returns {Required<Pick<import("@astrojs/markdown-remark").AstroMarkdownOptions, "remarkPlugins" | "rehypePlugins">>}
- */
 export function markdownOptions({ studio = false } = {}) {
-	const { theme, enablePythonMarkdownAdmonitions } =
-		siteConfig.post.rehypeCallouts;
-	// The selected GitHub stylesheet only ships five colors. Map the
-	// remaining Firefly directive names to their closest built-in color.
-	const aliases =
-		studio && theme === "github"
-			? {
-					note: ["info", "quote", "cite", "abstract", "summary", "tldr"],
-					tip: ["success", "check", "done", "question", "help", "faq"],
-					important: ["example", "todo"],
-					warning: ["attention", "missing"],
-					caution: ["failure", "fail", "danger", "error", "bug"],
-				}
-			: {};
-	return {
-		remarkPlugins: [
-			...(studio || enablePythonMarkdownAdmonitions !== false
-				? [remarkAdmonitionToBlockquoteCallout]
-				: []),
-			remarkPackageManagers,
-			remarkCodeGroup,
-			remarkMath,
-			remarkReadingTime,
-			remarkWikiLink,
-			remarkImageGrid,
-			remarkExcerpt,
-			remarkDirective,
-			remarkSectionize,
-			parseDirectiveNode,
-			remarkMermaid,
-			[remarkPlantuml, plantumlConfig],
+	return markdownSyntax({
+		studio,
+		readingTime: remarkReadingTime,
+		excerpt: remarkExcerpt,
+		wiki: remarkFileWikiLink,
+		math: rehypeKatex,
+		groups: [
+			rehypeCodeGroup,
+			{ assets: "none", labelResolver: fullEmojiResolver },
 		],
-		rehypePlugins: [
-			rehypeKatex,
-			[rehypeCallouts, { theme, aliases }],
-			rehypeSlug,
-			[rehypeCodeGroup, { assets: "none", labelResolver: fullEmojiResolver }],
+		diagramMarkers: [remarkMermaid, [remarkPlantuml, plantumlConfig]],
+		diagramRenderers: [
 			[rehypeMermaid, mermaidConfig],
 			rehypePlantuml,
 			rehypeDiagramPanZoom,
-			rehypeFigure,
-			[
-				rehypeImageReferrerPolicy,
-				{ domains: siteConfig.imageOptimization?.noReferrerDomains || [] },
-			],
-			[rehypeExternalLinks, { siteUrl: siteConfig.site_url }],
-			[rehypeEmailProtection, { method: "base64" }], // 邮箱保护插件，支持 'base64' 或 'rot13'
-			[
-				rehypeComponents,
-				{
-					components: {
-						github: GithubCardComponent,
-					},
-				},
-			],
-			[
-				rehypeAutolinkHeadings,
-				{
-					behavior: "append",
-					properties: {
-						className: ["anchor"],
-					},
-					content: {
-						type: "element",
-						tagName: "span",
-						properties: {
-							className: ["anchor-icon"],
-							"data-pagefind-ignore": true,
-						},
-						children: [
-							{
-								type: "text",
-								value: "#",
-							},
-						],
-					},
-				},
-			],
 		],
-	};
+		email: [rehypeEmailProtection, { method: "base64" }],
+	});
 }

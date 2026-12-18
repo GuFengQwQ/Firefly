@@ -3,6 +3,7 @@ import I18nKey from "@i18n/i18nKey";
 import { i18n } from "@i18n/translation";
 import { getCategoryUrl } from "@utils/url-utils";
 import { liveEntries, type PostEntry } from "./live-posts";
+import { compareSeriesArticles } from "./series";
 
 async function getPosts(): Promise<PostEntry[]> {
 	if (import.meta.env.FIREFLY_DYNAMIC === "1") {
@@ -93,20 +94,7 @@ export async function getSortedProjects(): Promise<
  * 注意：判断 seriesOrder 是否设置必须用 !== undefined，否则 0 会被当作「未设置」排到最后
  */
 function sortBySeriesOrder(a: PostForList, b: PostForList): number {
-	const ao = a.data.seriesOrder;
-	const bo = b.data.seriesOrder;
-	if (ao !== undefined && bo !== undefined) {
-		if (ao !== bo) return ao - bo;
-	} else if (ao === undefined && bo !== undefined) {
-		return 1;
-	} else if (ao !== undefined && bo === undefined) {
-		return -1;
-	}
-	// tiebreaker: 相同序号或都未设置时，按发布日期降序、标题兜底
-	return (
-		b.data.published.getTime() - a.data.published.getTime() ||
-		a.data.title.localeCompare(b.data.title)
-	);
+	return compareSeriesArticles(a.data, b.data);
 }
 
 /**
@@ -154,7 +142,15 @@ export async function getSeriesList(): Promise<Series[]> {
 		seriesList.push({ name, count: posts.length, posts });
 	}
 
-	seriesList.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+	const ranks = new Map(
+		globalThis.__firefly?.series().map((group, index) => [group.name, index]),
+	);
+	seriesList.sort(
+		(a, b) =>
+			(ranks.get(a.name) ?? ranks.size) - (ranks.get(b.name) ?? ranks.size) ||
+			b.count - a.count ||
+			a.name.localeCompare(b.name),
+	);
 	return seriesList;
 }
 export type Tag = {

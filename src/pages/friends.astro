@@ -41,8 +41,9 @@ const allTags = [...new Set(items.flatMap((item) => item.tags || []))].sort();
 
 // 页面标题和描述
 const title = friendsPageConfig.title || i18n(I18nKey.friends);
-const description =
-	friendsPageConfig.description || i18n(I18nKey.friendsDescription);
+const description = dynamic
+	? friendsPageConfig.description
+	: friendsPageConfig.description || i18n(I18nKey.friendsDescription);
 ---
 
 <MainGridLayout hideCategoryBar title={title} description={description}>

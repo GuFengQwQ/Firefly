@@ -19,6 +19,7 @@ export interface MediaListing {
 	folders: { name: string; count: number }[];
 	folder: string;
 	items: FileMedia[];
+	availableBytes?: number;
 }
 
 export const mediaAccept = {

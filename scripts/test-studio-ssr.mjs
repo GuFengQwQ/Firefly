@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { request } from "node:http";
 import test from "node:test";
 import { launchStudio } from "./studio-test-fixture.mjs";
 
@@ -31,7 +32,30 @@ test("built Firefly site serves live SQLite data", {
 	}
 
 	await page("/api/admin/status", 401);
+	await page("/api/admin/settings/defaults", 401);
+	await page("/api/admin/appearance", 401);
 	await api("admin/login", "POST", { password });
+
+	await t.test(
+		"only the login actor and resolution are available before login",
+		async () => {
+			const display = await api("admin/appearance");
+			assert.equal(display.actor, "endminf");
+			assert.equal(display.quality, "auto");
+			const updated = {
+				...display,
+				actor: "zhuang",
+				quality: "hd",
+				brightness: 47,
+			};
+			await api("admin/appearance", "PUT", updated);
+			assert.deepEqual(await api("admin/appearance"), updated);
+			assert.deepEqual(JSON.parse(await page("/api/public/login-display")), {
+				actor: "zhuang",
+				quality: "hd",
+			});
+		},
+	);
 
 	await t.test(
 		"imports the original article and serves media and admin assets",
@@ -48,7 +72,16 @@ test("built Firefly site serves live SQLite data", {
 			const asset = article.match(/\/post-assets\/[\w-]+\.webp/)?.[0];
 			assert.ok(asset);
 			assert.equal((await fetch(origin + asset)).status, 200);
-			await page("/admin/");
+			assert.match(
+				await page("/admin/"),
+				/<title>Console - GuFengQwQ<\/title>/,
+			);
+			const retired = await fetch(origin + "/api/admin/preview", {
+				method: "POST",
+				headers: { cookie, origin, "content-type": "application/json" },
+				body: "{}",
+			});
+			assert.equal(retired.status, 404);
 			await page("/studio-preview/");
 		},
 	);
@@ -81,6 +114,7 @@ test("built Firefly site serves live SQLite data", {
 			];
 			const draft = await api("admin/posts", "POST", data);
 			await page(url, 404);
+			assert.equal((await api("admin/post-links")).length, 1);
 			const endpoint = `admin/posts/${draft.id}`;
 			const published = await api(endpoint, "PUT", { ...draft, draft: false });
 			const article = await page(`${url}?utm_source=test`);
@@ -92,7 +126,24 @@ test("built Firefly site serves live SQLite data", {
 				assert.ok(article.includes(text), text);
 			for (const [path, text] of paths)
 				assert.ok((await page(path)).includes(text), path);
-			await api(endpoint, "PUT", { ...published, draft: true });
+			const settings = await api("admin/settings");
+			await api("admin/settings", "PUT", { postsPerPage: 1 });
+			await page("/2/");
+			assert.ok((await page("/sitemap-index.xml")).includes("/2/</loc>"));
+			await api("admin/settings", "PUT", settings);
+			await api(endpoint + "/move", "POST", {
+				updated: published.updated,
+				slug: "dev/sqrt",
+			});
+			const moved = await api(endpoint);
+			assert.equal(moved.slug, "dev/sqrt");
+			await page(url, 404);
+			assert.ok((await page("/posts/dev/sqrt/")).includes(data.title));
+			const sitemap = await page("/sitemap-index.xml");
+			assert.ok(sitemap.includes("/posts/dev/sqrt/"));
+			assert.ok(!sitemap.includes(encodeURI(url)));
+			await api(endpoint, "PUT", { ...moved, draft: true });
+			await page("/posts/dev/sqrt/", 404);
 			await page(url, 404);
 			for (const [path, text] of paths)
 				assert.ok(!(await page(path)).includes(text), path);
@@ -134,4 +185,137 @@ test("built Firefly site serves live SQLite data", {
 			);
 		},
 	);
+
+	await t.test("theme, widgets, feeds and page switches are live", async () => {
+		const defaults = await api("admin/settings/defaults");
+		await api("admin/settings", "PUT", {
+			...defaults,
+			authorName: "StudioAuthor",
+			avatar: "/avatar-custom.webp",
+			keywords: "algorithms，infra",
+			bannerSubtitles: "StudioSubtitle",
+			desktopWallpaper: "/desktop-custom.webp",
+			mobileWallpaper: "/mobile-custom.webp",
+			defaultLayout: "grid",
+			mobileLayout: "list",
+			tagStyle: "rectangle",
+			categoryBar: false,
+			announcementEnabled: true,
+			announcementContent: "StudioAnnouncement",
+			showSiteStats: true,
+			siteStartDate: "2002-12-22",
+			sidebarPosition: "right",
+			feedMode: "summary",
+			licenseName: "StudioLicense",
+			showLastModified: true,
+			outdatedThreshold: 45,
+			postNavigation: true,
+			randomPosts: true,
+			share: true,
+			friendsTitle: "StudioFriends",
+			friendsComments: false,
+			guestbookEnabled: true,
+			bilibiliEnabled: false,
+			spamKeywords: "private-moderation-keyword",
+		});
+		const home = await page("/");
+		for (const value of [
+			"StudioAuthor",
+			"/avatar-custom.webp",
+			"algorithms, infra",
+			"StudioSubtitle",
+			"/desktop-custom.webp",
+			"/mobile-custom.webp",
+			'data-default-layout="grid"',
+			'data-mobile-default-layout="list"',
+			'data-tag-style="rectangle"',
+			'data-sidebar-position="right"',
+			"StudioAnnouncement",
+			"2002-12-22",
+		])
+			assert.ok(home.includes(value), value);
+		assert.ok(!home.includes('id="category-bar-wrapper"'));
+		assert.ok(!home.includes("private-moderation-keyword"));
+		const article = await page("/posts/segtree/segtree/");
+		assert.ok(article.includes("StudioLicense"));
+		assert.ok(article.includes('data-threshold="45"'));
+		assert.ok(article.includes('id="random-posts-list"'));
+		assert.ok(!(await page("/rss.xml")).includes("<content:encoded>"));
+		assert.ok(!(await page("/atom.xml")).includes("<content "));
+		const friends = await page("/friends/");
+		assert.ok(friends.includes("StudioFriends"));
+		assert.ok(!friends.includes('id="post-comments"'));
+		assert.ok((await page("/guestbook/")).includes('id="post-comments"'));
+		const sitemap = await page("/sitemap-index.xml");
+		assert.ok(sitemap.includes("/guestbook/</loc>"));
+		assert.ok(!sitemap.includes("/bilibili/</loc>"));
+		await api("admin/settings", "PUT", defaults);
+		const restored = await page("/");
+		assert.ok(!restored.includes("StudioAuthor"));
+		assert.ok(!restored.includes("StudioAnnouncement"));
+	});
+});
+
+test("blog and console have separate hosts and login origins", {
+	timeout: 90000,
+}, async (t) => {
+	const blog = "blog.gufengqwq.top";
+	const panel = "console.gufengqwq.top";
+	const { origin, password } = await launchStudio(t, {
+		FIREFLY_ORIGIN: "https://" + blog,
+		CONSOLE_ORIGIN: "https://" + panel,
+		TURNSTILE_SITE_KEY: "fixture-public",
+		TURNSTILE_SECRET_KEY: "fixture-private",
+	});
+	function visit(host, path, source) {
+		return new Promise((resolve, reject) => {
+			const req = request(
+				origin + path,
+				{
+					method: source ? "POST" : "GET",
+					headers: {
+						host,
+						origin: "https://" + (source || host),
+						"content-type": "application/json",
+					},
+				},
+				async (res) => {
+					let text = "";
+					res.setEncoding("utf8");
+					for await (const chunk of res) text += chunk;
+					resolve({ text, status: res.statusCode, headers: res.headers });
+				},
+			);
+			req.on("error", reject);
+			req.end(source ? JSON.stringify({ password }) : undefined);
+		});
+	}
+	const page = await visit(panel, "/");
+	assert.equal(page.status, 200);
+	assert.match(page.text, /<title>Console - GuFengQwQ<\/title>/);
+	assert.match(
+		page.headers["content-security-policy"],
+		/https:\/\/challenges\.cloudflare\.com/,
+	);
+	assert.equal(page.headers["x-frame-options"], "DENY");
+	assert.equal(page.headers["cache-control"], "no-store");
+	assert.equal((await visit(panel, "/studio-preview/")).status, 200);
+	assert.equal((await visit(panel, "/api/public/login-display")).status, 200);
+	assert.equal(
+		(await visit(blog, "/admin/")).headers.location,
+		"https://" + panel + "/",
+	);
+	assert.equal((await visit(blog, "/api/admin/session")).status, 404);
+	assert.equal((await visit(blog, "/api/admin/login", blog)).status, 404);
+	assert.equal((await visit(panel, "/api/admin/login", blog)).status, 403);
+	const missing = await visit(panel, "/api/admin/login", panel);
+	assert.equal(missing.status, 403);
+	assert.equal(missing.headers["set-cookie"], undefined);
+	assert.deepEqual(
+		JSON.parse((await visit(panel, "/api/admin/session")).text),
+		{ authenticated: false, siteKey: "fixture-public" },
+	);
+	assert.equal((await visit(panel, "/api/admin/posts")).status, 401);
+	assert.equal((await visit("other.example", "/")).status, 400);
+	assert.equal((await visit(blog, "/")).status, 200);
 });

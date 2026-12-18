@@ -9,7 +9,18 @@ import { launchStudio } from "./studio-test-fixture.mjs";
 // axis-aligned bounding box has a different center.
 const pivots = [
 	[".instrument", 983.69, 485.18],
-	[".watch-land", 983.64, 484.26],
+	// Blog adaptation: center the user's GPS position and all ring planes
+	// on the optical axis. The source map had a -1.13 local Y offset.
+	[".watch-land", 983.69, 485.18],
+	...[
+		".my-position",
+		".inner",
+		".outer",
+		".wall",
+		".amber",
+		".markers",
+		".well",
+	].map((selector) => [selector, 983.69, 485.18]),
 	[".dial-pane", 981.3, 439.36],
 	[".watch-clock", 1510.84, 167.75],
 	[".watch-card", 575.82, 816.28],
@@ -83,26 +94,238 @@ async function checkProjection(page, width, height) {
 	);
 }
 
+const consoleTitle = "Console - GuFengQwQ";
+const blog = "https://blog.gufengqwq.top";
+
+async function checkEntry(page) {
+	await expect(page).toHaveTitle(consoleTitle);
+	const options = page.getByRole("navigation", { name: "登录选项" });
+	await expect(options).toBeVisible();
+	await expect(options.getByRole("button", { name: "刷新" })).toHaveCount(0);
+	await expect(page.locator(".ef-power")).toHaveAttribute("href", `${blog}/`);
+	await options.getByRole("button", { name: "公告" }).click();
+	const notice = page.getByRole("dialog", { name: "站点公告" });
+	await expect(notice.locator("p")).toHaveText(
+		"这里是小枫的管理入口，阅读文章和发表评论无需登录，请返回博客",
+	);
+	await expect(notice.getByRole("link", { name: "返回博客" })).toHaveAttribute(
+		"href",
+		`${blog}/`,
+	);
+	await notice.getByRole("button", { name: "确定" }).click();
+	await expect(notice).not.toBeVisible();
+
+	await options.getByRole("button", { name: "登录" }).click();
+	const login = page.getByRole("dialog", { name: "管理员登录" });
+	await expect(login).toBeVisible();
+	await expect(login.locator(".ef-brand")).toContainText("GuFengQwQ");
+	await expect(login).not.toContainText("博客管理");
+	await expect(login.getByRole("link")).toHaveCount(0);
+	await expect(
+		login.getByRole("button", { name: "登录", exact: true }),
+	).toBeDisabled();
+	await login.getByRole("button", { name: "在手机上打开后台" }).click();
+	const qr = page.getByRole("dialog", { name: "在手机上打开后台" });
+	await expect(qr.getByRole("img")).toHaveAttribute(
+		"src",
+		/^data:image\/png;base64,/,
+	);
+	await qr.getByRole("button", { name: "返回登录" }).click();
+	await login.getByRole("button", { name: "取消" }).click();
+	await expect(login).not.toBeVisible();
+}
+
+async function drag(page, target, dy) {
+	const box = await target.boundingBox();
+	assert.ok(box, "drag target is visible");
+	const x = box.x + box.width / 2;
+	const y = box.y + box.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x, y + dy, { steps: 5 });
+	await page.mouse.up();
+}
+
+async function checkTools(page, rail) {
+	const up = rail.locator(".up");
+	const down = rail.locator(".down");
+	const status = rail.locator('a[href="#status"]');
+	const start = page.url();
+	await expect(up).toBeDisabled();
+	await expect(down).toBeEnabled();
+	for (const path of ["/", "/archive/", "/search/", "/friends/", "/rss.xml"]) {
+		await expect(rail.locator(`a[href="${blog}${path}"]`)).toHaveAttribute(
+			"target",
+			"_blank",
+		);
+	}
+	await drag(page, status, -37);
+	const offset = Number(await rail.getAttribute("data-offset"));
+	assert.ok(offset > 0.15 && offset < 0.8, "a drag can stop between rows");
+	// Observe multiple rendered frames after release. Neither snapping nor
+	// residual inertial motion may move the list toward the next row.
+	await page.evaluate(async () => {
+		for (let i = 0; i < 8; i++)
+			await new Promise((resolve) => requestAnimationFrame(resolve));
+	});
+	assert.equal(Number(await rail.getAttribute("data-offset")), offset);
+	await drag(page, status, -260);
+	await expect(rail).toHaveAttribute("data-offset", "1");
+	await expect(down).toBeDisabled();
+	await expect(rail.locator(".cell").last()).not.toHaveClass(/peek/);
+	await drag(page, status, -80);
+	await expect(rail).toHaveAttribute("data-offset", "1");
+	await status.hover();
+	await page.mouse.wheel(0, -100);
+	await expect(rail).toHaveAttribute("data-offset", "0");
+	await drag(page, status, 210);
+	await expect(rail).toHaveAttribute("data-offset", "0");
+	await expect(rail.locator(".cell").first()).not.toHaveClass(/peek/);
+	await down.focus();
+	await page.keyboard.press("ArrowDown");
+	await expect(rail).toHaveAttribute("data-offset", "1");
+	await page.keyboard.press("ArrowDown");
+	await page.keyboard.press("ArrowUp");
+	await expect(rail).toHaveAttribute("data-offset", "0");
+	await expect(page).toHaveURL(start);
+}
+
+async function checkSettingsDrag(page, body) {
+	await body.getByRole("tab", { name: "首页与公告" }).click();
+	const section = body.getByRole("tabpanel", { name: "首页与公告" });
+	const row = section
+		.locator(".config-item")
+		.filter({ hasText: "副标题打字动效" });
+	const toggle = row.getByRole("switch");
+	await expect(toggle).toBeVisible();
+	const original = await toggle.isChecked();
+	// The label occupies the left edge. The blank center must not activate
+	// the switch, even when used as the handle for vertical scrolling.
+	await row.click();
+	await expect(toggle).toBeChecked({ checked: original });
+	await row.getByText("副标题打字动效").click({ position: { x: 10, y: 8 } });
+	await expect(toggle).toBeChecked({ checked: original });
+	await toggle.click();
+	await expect(toggle).toBeChecked({ checked: !original });
+	await toggle.click();
+	const before = await section.evaluate((el) => el.scrollTop);
+	await drag(page, row, -93);
+	await expect
+		.poll(() => section.evaluate((el) => el.scrollTop))
+		.toBeGreaterThan(before + 10);
+	await expect(toggle).toBeChecked({ checked: original });
+}
+
+async function checkPreview(page, body) {
+	const split = body.getByRole("button", { name: "分栏", exact: true });
+	await split.click();
+	const editor = body.locator(".cm-content");
+	await editor.focus();
+	await page.keyboard.insertText("## 算法笔记");
+	await page.keyboard.press("Enter");
+	await page.keyboard.press("Enter");
+	await page.keyboard.insertText("**本机实时渲染**");
+	const output = body.frameLocator(".preview iframe").locator(".studio-body");
+	await expect(output.locator("h2")).toContainText("算法笔记", {
+		timeout: 15000,
+	});
+	await expect(output.locator("strong")).toHaveText("本机实时渲染");
+	await page.keyboard.press("Enter");
+	await page.keyboard.press("Enter");
+	await page.keyboard.insertText("$O(n^2)$");
+	await expect(output.locator(".katex")).toHaveCount(1, { timeout: 15000 });
+	// Cached renderer and formula assets continue to work without a network.
+	await page.context().setOffline(true);
+	try {
+		await page.keyboard.press("Enter");
+		await page.keyboard.press("Enter");
+		await page.keyboard.insertText("**断网编辑** $x^2$");
+		await expect(output.getByText("断网编辑")).toBeVisible();
+		await expect(output.locator(".katex")).toHaveCount(2);
+	} finally {
+		await page.context().setOffline(false);
+	}
+	await page.keyboard.press("Enter");
+	await page.keyboard.press("Enter");
+	await page.keyboard.insertText(
+		[
+			"```mermaid",
+			"graph TD",
+			"A --> B",
+			"```",
+			"",
+			"```plantuml",
+			"@startuml",
+			"Alice -> Bob: Hello",
+			"@enduml",
+			"```",
+		].join("\n"),
+	);
+	for (const selector of [".mermaid-diagram", ".plantuml-diagram"]) {
+		const image = output.locator(`${selector} img`);
+		await expect(image).toHaveAttribute("src", /^data:image\/svg\+xml/, {
+			timeout: 30000,
+		});
+		await expect
+			.poll(() => image.evaluate((el) => el.naturalWidth))
+			.toBeGreaterThan(0);
+	}
+	// Leave CodeMirror's shortcut scope before testing Escape on the dial.
+	await split.focus();
+}
+
 test("desktop login, watch projection, motion, modules and fixed mobile layout", {
-	timeout: 120000,
+	timeout: 160000,
 }, async (t) => {
 	const { origin, password } = await launchStudio(t);
 	const browser = await chromium.launch({
 		executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+		args:
+			process.platform === "win32" ? ["--enable-gpu", "--use-angle=d3d11"] : [],
 	});
 	t.after(() => browser.close());
 	const errors = [];
+	const previewPosts = [];
 	const page = await browser.newPage({
 		viewport: { width: 1920, height: 1080 },
 		reducedMotion: "no-preference",
+		geolocation: { latitude: 31.23, longitude: 121.46, accuracy: 24 },
+		permissions: ["geolocation"],
 	});
+	page.setDefaultTimeout(10000);
 	page.on("pageerror", (e) => errors.push(e.message));
+	page.on("request", (request) => {
+		if (
+			request.method() === "POST" &&
+			/\/preview\/?$/.test(new URL(request.url()).pathname)
+		)
+			previewPosts.push(request.url());
+	});
 	await page.goto(`${origin}/admin/`);
+	await checkEntry(page);
+	const walker = page.locator("#ef-walk image");
+	await expect(walker).toHaveAttribute("href", /endminf-hd/);
+	await page.locator(".ef-rail button").filter({ hasText: "设置" }).click();
+	await page.getByLabel("动画清晰度", { exact: true }).selectOption("sd");
+	for (const [name, code] of [
+		["祀", "si"],
+		["庄方宜", "zhuang"],
+		["洛茜", "rossi"],
+		["提弗洛斯", "typhos"],
+		["管理员（女）", "endminf"],
+	]) {
+		await page.getByRole("button", { name, exact: true }).click();
+		await expect(walker).toHaveAttribute("href", new RegExp(`${code}-sd`));
+	}
+	await page.keyboard.press("Escape");
 	await page.locator(".ef-start").click();
+	await expect(page.locator("#username")).toHaveValue("admin");
 	await page.locator("#password").fill(password);
 	await page.locator("button.primary").click();
 	await expect(page.locator(".ef-arrival")).toBeVisible();
 	await expect(page.locator(".watch-screen")).toBeVisible();
+	await expect(page).toHaveTitle(consoleTitle);
+	await expect(page.locator(".my-position")).toBeVisible();
 	await expect(page.locator(".triangle")).toHaveCount(6);
 	await expect(page.locator(".watch-traces i")).toHaveCount(30);
 	await page.emulateMedia({ reducedMotion: "reduce" });
@@ -125,8 +348,10 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 		await page.mouse.move(x, y, { steps: 6 });
 		await expect
 			.poll(async () => {
-				const [[px, py]] = await sample(page, [pivots[0]]);
-				return Math.hypot(px - cx, py - cy);
+				const positions = await sample(page, pivots.slice(0, 9));
+				return Math.max(
+					...positions.map(([px, py]) => Math.hypot(px - cx, py - cy)),
+				);
 			})
 			.toBeLessThan(0.15);
 	}
@@ -144,8 +369,17 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 	await page.getByLabel("放大地图", { exact: true }).click();
 	await page.getByLabel("重置视图", { exact: true }).click();
 	await page.locator(".watch-right .down").click();
-	await expect(page.locator(".cell.hidden")).toHaveCount(2);
+	const rail = page.locator(".watch-right");
+	await expect(rail).toHaveAttribute("data-offset", "1");
 	await page.locator(".watch-right .up").click();
+	await expect(rail).toHaveAttribute("data-offset", "0");
+	const sanity = page.locator(".watch-usage");
+	await expect(sanity).toHaveText("325/799");
+	await expect(sanity).toHaveCSS("pointer-events", "none");
+	const samples = [];
+	page.on("request", (request) => {
+		if (request.url().endsWith("/api/admin/status")) samples.push(Date.now());
+	});
 	for (const view of [
 		"posts",
 		"comments",
@@ -157,23 +391,92 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 		"drafts",
 		"editor",
 	]) {
+		console.log("Checking", view);
 		await page.locator(`.watch-controls a[href="#${view}"]`).first().click();
 		await expect(page).toHaveURL(`${origin}/admin/#${view}`);
+		await expect(page).toHaveTitle(consoleTitle);
 		const body = page.locator(".watch-module");
 		await expect(body.locator(".panel,.cm-content").first()).toBeVisible();
 		await page.locator(".dial-head button").click();
 		await expect(body).toHaveClass(/expanded/);
+		if (view === "posts") {
+			await body
+				.getByRole("button", { name: /^移动文章 / })
+				.first()
+				.click();
+			const move = body.locator(".series-dialog");
+			await move.getByLabel("文章路径").fill("algorithms/segment-tree");
+			await move.getByRole("button", { name: "确认移动" }).click();
+			await expect(move).not.toBeVisible();
+			assert.equal(
+				(
+					await page.request.get(`${origin}/posts/segtree/segtree/`, {
+						maxRedirects: 0,
+					})
+				).status(),
+				404,
+			);
+			assert.equal(
+				(
+					await page.request.get(`${origin}/posts/algorithms/segment-tree/`)
+				).status(),
+				200,
+			);
+		}
+		if (view === "settings") {
+			// Production can combine the global silver theme after the settings bundle.
+			await expect(body.locator(".settings-panel")).toHaveCSS(
+				"background-image",
+				"none",
+			);
+			await expect(body.locator(".settings-panel")).toHaveCSS("padding", "0px");
+			await checkSettingsDrag(page, body);
+			await body.getByRole("tab", { name: "后台外观" }).click();
+			await expect(body.getByLabel("动画清晰度")).toBeVisible();
+			await body.getByRole("button", { name: "祀", exact: true }).click();
+			await body.getByRole("button", { name: "从图库选择" }).click();
+			const library = body.locator(".background-library");
+			await library.locator(".folder[title=articles]").click();
+			await library.locator(".asset .primary").first().click();
+			await body.getByLabel("虚化", { exact: true }).fill("12");
+			await body.getByRole("button", { name: "保存外观" }).click();
+			await expect(page.getByText("已保存后台外观")).toBeVisible();
+			await expect(
+				page.locator(".watch-screen > .watch-wallpaper img"),
+			).toHaveCSS("filter", /blur\(12px\)/);
+		}
+		if (view === "editor") await checkPreview(page, body);
+		if (view === "status") {
+			samples.length = 0;
+			await expect.poll(() => samples.length).toBeGreaterThanOrEqual(3);
+			const elapsed = samples.at(-1) - samples.at(-3);
+			assert.ok(
+				elapsed > 1300 && elapsed < 3200,
+				"visible status refreshes once a second",
+			);
+		}
 		await page.keyboard.press("Escape");
 		await expect(body).not.toHaveClass(/expanded/);
 		await page.locator(".dismiss-pane").click();
 		await expect(body).toHaveCount(0);
 	}
+	assert.deepEqual(
+		previewPosts,
+		[],
+		"editing Markdown must not POST to /preview",
+	);
+	await checkTools(page, rail);
+	await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.setViewportSize({ width: 620, height: 900 });
 	await expect(page.locator(".watch-screen")).toBeVisible();
 	await page.locator(".watch-power").click();
 	await expect(page.locator(".ef-start")).toBeVisible();
+	await expect(walker).toHaveAttribute("href", /si-hd/);
 	const phone = await browser.newPage({ ...devices["iPhone 13"] });
 	await phone.goto(`${origin}/admin/`);
+	await expect(phone).toHaveTitle(consoleTitle);
+	await expect(phone.locator("#username")).toHaveValue("admin");
+	await expect(phone.locator(".access a")).toHaveCount(0);
 	await phone.locator("#password").fill(password);
 	await phone.locator("button.primary").click();
 	await expect(phone.locator(".mobile-hub")).toBeVisible();

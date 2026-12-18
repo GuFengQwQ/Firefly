@@ -24,11 +24,11 @@ let raster = $state<View>({ ...initial });
 let pins = $state<Pin[]>([
 	{ x: 87.6, y: -43.8, style: 0 },
 	{ x: 91.1, y: -29.6, style: 0 },
-	{ x: 104.1, y: -30.6, style: 1 },
+	{ x: 102.8, y: -25, style: 0 },
 	{ x: 116.4, y: -39.9, style: 0 },
-	{ x: 121.5, y: -31.2, style: 1 },
+	{ x: 121.5, y: -31.2, style: 0 },
 	{ x: 108.9, y: -34.3, style: 0 },
-	{ x: 114.1, y: -22.5, style: 2 },
+	{ x: 114.1, y: -22.5, style: 0 },
 ]);
 let selected = $state(-1);
 let active = $derived(pins[selected]);
@@ -42,6 +42,73 @@ let drag:
 let ratio = $derived(units(view.zoom));
 let tx = $derived(wrap(raster.x - view.x) * ratio);
 let ty = $derived((raster.y - view.y) * ratio);
+
+// The transient device fix never becomes part of the saved marker archive.
+let device = $state<Pick<GeolocationCoordinates, "longitude" | "latitude">>();
+let deviceX = $derived(device ? wrap(device.longitude - view.x) * ratio : 0);
+let deviceY = $derived(device ? (-device.latitude - view.y) * ratio : 0);
+// Reserve room for the position arrow and its bright outline at every zoom.
+const deviceRadius = 34;
+let deviceAtCenter = $derived(
+	!!device && Math.hypot(deviceX, deviceY) <= deviceRadius,
+);
+let pending = $state<symbol>();
+let permission: PermissionStatus | undefined;
+
+function forgetPosition() {
+	pending = undefined;
+	if (!device) return;
+	device = undefined;
+	focus(initial.x, initial.y, initial.zoom);
+}
+
+function centerDevice() {
+	if (!device) return;
+	selected = -1;
+	focus(device.longitude, -device.latitude, Math.max(view.zoom, initial.zoom));
+}
+
+// Only a click can trigger a permission prompt. Keep the fix in memory and
+// never send it to the blog server or an external address lookup service.
+function locate(automatic = false) {
+	if (!automatic) {
+		selected = -1;
+		centerDevice();
+	}
+	if (pending || !window.isSecureContext || !navigator.geolocation) return;
+	const attempt = Symbol();
+	pending = attempt;
+	const before = view;
+	try {
+		navigator.geolocation.getCurrentPosition(
+			({ coords: { latitude, longitude } }) => {
+				if (pending !== attempt) return;
+				pending = undefined;
+				device = { latitude, longitude };
+				// Don't undo an intentional pan while waiting for a fix.
+				if (before === view) centerDevice();
+			},
+			({ code }) => {
+				if (pending !== attempt) return;
+				pending = undefined;
+				if (code === 1) forgetPosition();
+			},
+			{
+				timeout: 12000,
+				maximumAge: automatic ? 60000 : 0,
+				enableHighAccuracy: true,
+			},
+		);
+	} catch {
+		pending = undefined;
+	}
+}
+
+function changedPermission() {
+	if (permission?.state === "granted") {
+		if (!device) locate(true);
+	} else if (device || permission?.state === "denied") forgetPosition();
+}
 
 function draw() {
 	clearTimeout(timer);
@@ -82,6 +149,19 @@ onMount(() => {
 		// Retain the initial markers when an old archive cannot be read.
 	}
 	onpins?.(pins.length);
+	if (window.isSecureContext && navigator.permissions?.query) {
+		navigator.permissions
+			.query({ name: "geolocation" })
+			.then((status) => {
+				if (!mounted) return;
+				permission = status;
+				status.addEventListener("change", changedPermission);
+				changedPermission();
+			})
+			.catch(() => {
+				/* Browsers without Permissions API support use the button. */
+			});
+	}
 	loadMap()
 		.then((layers) => {
 			if (!mounted) return;
@@ -93,12 +173,15 @@ onMount(() => {
 		});
 	return () => {
 		mounted = false;
+		pending = undefined;
+		permission?.removeEventListener("change", changedPermission);
 		clearTimeout(timer);
 	};
 });
 
 function focus(x: number, y: number, zoom = view.zoom) {
-	const limit = Math.max(0, 90 - half / units(zoom));
+	// Allow locations near the poles to align with the optical center too.
+	const limit = 90;
 	view = { x: wrap(x), y: Math.max(-limit, Math.min(limit, y)), zoom };
 	// Move the existing padded bitmap throughout the gesture. Repaint only
 	// when the camera comes to rest or is about to outrun the bitmap.
@@ -112,6 +195,10 @@ function focus(x: number, y: number, zoom = view.zoom) {
 
 function zoom(factor: number, x = 0, y = 0) {
 	const z = Math.max(1, Math.min(128, view.zoom * factor));
+	if (device && Math.hypot(deviceX, deviceY) < 0.01) {
+		focus(device.longitude, -device.latitude, z);
+		return;
+	}
 	const drift = 1 / ratio - 1 / units(z);
 	focus(view.x + x * drift, view.y + y * drift, z);
 }
@@ -149,6 +236,8 @@ function pointerUp(event: PointerEvent) {
 }
 
 function place(x = 0, y = 0) {
+	// Never persist a marker at the GPS fix.
+	if (device && Math.hypot(x - deviceX, y - deviceY) <= deviceRadius) return;
 	const position = {
 		x: wrap(view.x + x / ratio),
 		y: view.y + y / ratio,
@@ -240,37 +329,45 @@ function key(event: KeyboardEvent) {
 		{#each pins as pin,i}
 			{@const x=wrap(pin.x-view.x)*ratio}
 			{@const y=(pin.y-view.y)*ratio}
-			{#if Math.hypot(x,y)<half-12}
-				<button class="marker" class:green={pin.style===1} class:player={pin.style===2}
+			{#if Math.hypot(x,y)<half-12 && (!device || Math.hypot(x-deviceX,y-deviceY)>deviceRadius)}
+				<button class="marker" class:green={pin.style===1} class:diamond={pin.style===2}
 					class:chosen={i===selected} class:pulse={i>=pins.length-12 || selected===i}
 					style:left={x+half+"px"} style:top={y+half+"px"}
 					style:--delay={i*(-.35)+"s"}
 					aria-label={"标记 "+(i+1)} aria-pressed={i===selected}
 					title="选中后单击切换样式，右键移除" type="button"
 					onkeydown={key} onclick={()=>activate(i)} oncontextmenu={event=>{event.preventDefault();remove(i)}}>
-					{#if pin.style===2}
-						<svg viewBox="0 0 24 24" aria-hidden="true">
-							<path d="M12 1L23 23 12 18 1 23Z" fill="#fff" stroke="#171719" stroke-width="1.3"/>
-							<path d="M12 7L17 17 12 14 7 17Z" fill="#d5c954"/>
-						</svg>
-					{:else}<i></i>{/if}
+					<i></i>
 				</button>
 			{/if}
 		{/each}
 	{/if}
-	<div class="reticle" aria-hidden="true"></div>
+	{#if device && Math.hypot(deviceX,deviceY)<half-12}
+		<div class="my-position" aria-hidden="true" style:left={deviceX+half+"px"} style:top={deviceY+half+"px"}>
+			<svg viewBox="0 0 24 24"><path d="M12 1L23 23 12 18 1 23Z" fill="#fff" stroke="#171719" stroke-width="1.3"/><path d="M12 7L17 17 12 14 7 17Z" fill="#dfc532"/></svg>
+		</div>
+	{/if}
+	<div class="reticle" class:covered={device && Math.hypot(deviceX,deviceY)<12} aria-hidden="true"></div>
 	<div class="magnification" title="地图数据 © Natural Earth · WGII · 高德地图 AMap · NOAA ETOPO 2022">{view.zoom.toFixed(1)}×</div>
 	<div class="column">
 		<button type="button" disabled={view.zoom>=128} aria-label="放大地图" onclick={()=>zoom(1.5)}>+</button>
 		<button type="button" disabled={view.zoom<=1} aria-label="缩小地图" onclick={()=>zoom(1/1.5)}>−</button>
-		<button type="button" aria-label="重置视图" onclick={()=>{selected=-1;focus(initial.x,initial.y,initial.zoom)}}>
+		<button type="button" aria-label="重置视图" onclick={()=>{selected=-1;focus(device?.longitude??initial.x,device?-device.latitude:initial.y,initial.zoom)}}>
 			<svg viewBox="0 0 20 20" aria-hidden="true" width="16" fill="none" stroke="currentColor" stroke-width="1.7">
 				<path d="M3 8a7 7 0 1 1 1 6M2 3v6h6"/>
 			</svg>
 		</button>
 	</div>
-	<button class="place" type="button" aria-label="在地图中心放置标记" title="在地图中心放置标记"
-		disabled={pins.length>=128} onkeydown={key} onclick={()=>place()}><i></i></button>
+	<button class="place" type="button" aria-label="在地图中心放置标记"
+		title={deviceAtCenter?"设备位置不会保存，移动地图后可放置标记":"在地图中心放置标记"}
+		disabled={pins.length>=128 || deviceAtCenter} onkeydown={key} onclick={()=>place()}><i></i></button>
+	<button class="locate" type="button" aria-label="定位到我的位置" aria-busy={!!pending} class:fixed={!!device}
+		onclick={()=>locate()} onkeydown={key}>
+		<svg viewBox="0 0 24 24" width="19" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+			<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/>
+			<path d="M12 1v4 M12 19v4 M1 12h4 M19 12h4"/>
+		</svg>
+	</button>
 	{#if active}
 		<div class="coordinates">
 			<span><b>PIN {String(selected+1).padStart(2,"0")}</b><br/>{Math.abs(active.y).toFixed(2)}°{active.y>0?"S":"N"} &nbsp; {Math.abs(active.x).toFixed(2)}°{active.x>0?"E":"W"}</span>
@@ -307,12 +404,20 @@ canvas.ready{opacity:1}
 .marker::after{width:24px;height:24px;border:1px solid var(--tone);opacity:.5}
 .marker.pulse::after{animation:signal 2.6s var(--delay) ease-out infinite}
 .marker.green{--tone:#a7ec64}
-.marker.player{width:42px;height:42px;--tone:white}
-.marker.player::before{width:10px;height:150px;bottom:50%;border:0;border-radius:0;background:linear-gradient(transparent,#fff7);box-shadow:none;pointer-events:none}
-.marker.player svg{width:21px;position:relative;filter:drop-shadow(0 0 6px #fff)}
+.marker.diamond{--tone:white}
+.marker.diamond::before{border-radius:2px;rotate:45deg}
 .marker:hover,.marker:focus-visible,.marker.chosen{z-index:4;box-shadow:inset 0 0 0 1.4px #fff,0 0 12px #fff7}
 @keyframes signal{from{scale:.66;opacity:.8}to{scale:1.75;opacity:0}}
-.reticle{width:10px;height:10px;left:50%;top:50%;pointer-events:none;background:linear-gradient(#fffc,#fffc) center / 1px 100% no-repeat,linear-gradient(#fffc,#fffc) center / 100% 1px no-repeat}
+.reticle{width:14px;height:14px;left:50%;top:50%;pointer-events:none;filter:drop-shadow(0 1px 1px #222);background:linear-gradient(white,white) center / 1.5px 100% no-repeat,linear-gradient(white,white) center / 100% 1.5px no-repeat}
+.reticle.covered{visibility:hidden}
+.my-position{position:absolute;width:26px;height:26px;translate:-50% -50%;pointer-events:none;z-index:4}
+.my-position::before,.my-position::after{content:"";position:absolute;pointer-events:none}
+.my-position::before{inset:-5px;border-radius:50%;border:1px solid #fff9;box-shadow:0 0 12px #ffee9380}
+.my-position::after{width:10px;height:148px;bottom:50%;left:8px;background:linear-gradient(transparent,#fff8)}
+.my-position svg{width:100%;position:relative;z-index:1;filter:drop-shadow(0 1px 4px #4c420e)}
+.geography .locate{position:absolute;z-index:4;left:648px;top:386px;translate:-50% -50%;width:32px;height:32px;border-radius:50%;background:#222;color:#fff}
+.geography .locate.fixed,.geography .locate:hover{color:#141414;background:#ffdc43}
+:global([inert]) :is(.locate,.my-position){display:none}
 .geography .retry{left:50%;top:50%;background:#171717;padding:8px 12px}
 .magnification{top:198px;left:50%;padding:3px 7px;font-size:11px;font-weight:750;color:#ffde44;background:#131313;font-variant-numeric:tabular-nums}
 .column{top:350px;left:102px;display:grid;gap:3px}

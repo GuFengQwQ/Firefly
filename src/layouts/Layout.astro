@@ -349,6 +349,15 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
         configHue,
         configLightHue,
         defaultMode: siteConfig.themeColor.defaultMode ?? "light",
+        displayDefaults: import.meta.env.FIREFLY_DYNAMIC === "1" ? {
+          hue: configHue,
+          lightHue: configLightHue,
+          themeMode: siteConfig.themeColor.defaultMode,
+          cardBorder: siteConfig.card.border,
+          cardFollowTheme: siteConfig.card.followTheme,
+          defaultLayout: siteConfig.postListLayout.defaultMode,
+          mobileLayout: siteConfig.postListLayout.mobileDefaultMode,
+        } : null,
         defaultWallpaperMode: backgroundWallpaper.mode,
         isWallpaperSwitchable:
           displaySettingsConfig.wallpaperModeSwitchable,
@@ -361,6 +370,7 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
         fullscreenLayout,
       }}
     >
+      if (displayDefaults) window.__fireflyDisplay = displayDefaults;
       // 主题初始化 - 与setting-utils.ts保持一致
       const LIGHT_MODE = "light";
       const DARK_MODE = "dark";

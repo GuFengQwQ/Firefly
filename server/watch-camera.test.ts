@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WatchCamera } from "../src/components/studio/watch-camera.ts";
+import {
+	dialAxis,
+	WatchCamera,
+} from "../src/components/studio/watch-camera.ts";
 
 // Independent fixtures from WatchPanel_PC, watch_in01 and runtime-root-camera.
 // Canvas coordinates are relative to its center. Divide by homogeneous w,
@@ -100,4 +103,36 @@ test("reduced motion cancels opening and gyro, restoring a stable projection", (
 	assert.deepEqual(camera.matrix(150, 1920, 1080, true), rest);
 	assert.equal(camera.moving(150), false);
 	assert.deepEqual(camera.matrix(250, 1920, 1080), rest);
+});
+
+test("Every ring origin projects onto the map center throughout camera motion", () => {
+	const camera = new WatchCamera();
+	for (const [width, height] of [
+		[1440, 900],
+		[1920, 1080],
+		[790, 1056],
+	]) {
+		let ms = 750;
+		for (const [x, y] of [
+			[0, 0],
+			[1, -1],
+			[-1, 1],
+			[1, 1],
+			[-1, -1],
+		]) {
+			camera.aim(ms, [x, y]);
+			for (const step of [0, 125, 325, 500]) {
+				const m = camera.matrix(ms + step, width, height);
+				const [dx, dy] = dialAxis(m);
+				for (const z of [-122, -100, 0, 2, 4, 14, 44, 50]) {
+					function project(i: number) {
+						return (m[i] * dx + m[i + 4] * dy + m[i + 8]) * z + m[i + 12];
+					}
+					assert.ok(Math.abs(project(0) / project(3) - m[12] / m[15]) < 1e-6);
+					assert.ok(Math.abs(project(1) / project(3) - m[13] / m[15]) < 1e-6);
+				}
+			}
+			ms += 500;
+		}
+	}
 });

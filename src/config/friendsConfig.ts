@@ -5,19 +5,29 @@ import type { FriendLink, FriendsPageConfig } from "../types/friendsConfig";
 // 友链页面配置
 export const friendsPageConfig: FriendsPageConfig = {
 	// 页面标题，如果留空则使用 i18n 中的翻译
-	title: "友链",
+	get title() {
+		return globalThis.__firefly?.settings().friendsTitle ?? "友链";
+	},
 
 	// 页面描述文本，如果留空则使用 i18n 中的翻译
-	description: "小枫的朋友们",
+	get description() {
+		return (
+			globalThis.__firefly?.settings().friendsDescription ?? "小枫的朋友们"
+		);
+	},
 
 	// 是否显示底部自定义内容（friends.mdx 中的内容）
 	showCustomContent: false,
 
 	// 是否显示评论区，需要先在commentConfig.ts启用评论系统
-	showComment: true,
+	get showComment() {
+		return globalThis.__firefly?.settings().friendsComments ?? true;
+	},
 
 	// 是否开启随机排序配置，如果开启，就会忽略权重，构建时进行一次随机排序
-	randomizeSort: true,
+	get randomizeSort() {
+		return globalThis.__firefly?.settings().friendsRandomize ?? true;
+	},
 };
 
 // 友链配置

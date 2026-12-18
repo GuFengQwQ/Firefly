@@ -7,6 +7,7 @@ import "@rehype-callouts-theme";
 import "katex/dist/katex.min.css";
 import "rehype-code-group/styles.css";
 import "@/styles/expressive-code.css";
+import "./preview-code.css";
 
 // Empty document only. The authenticated editor writes into this sandbox.
 export const prerender = true;
@@ -39,4 +40,6 @@ export const prerender = true;
   .studio-body :is(.ec-collapse__toggle, .ec-collapse__gradient, .copy, .diagram-controls) { display: none; }
   .studio-body .katex-display { overflow: auto; padding-block: .3rem; }
   .studio-body .rehype-code-group [hidden] { display: none !important; }
+  .studio-body :is(.mermaid-diagram,.plantuml-diagram) img { display: block; margin: 1rem auto; max-height: 420px; max-width: 100%; }
+  .studio-body :is(.mermaid-diagram,.plantuml-diagram) pre { padding: .75rem; overflow: auto; background: var(--codeblock-bg); }
 </style>

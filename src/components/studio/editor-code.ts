@@ -47,7 +47,7 @@ const snippets = [
 	["inline-math", "行内公式", "$#{1:x}$"],
 	["chem", "化学公式", "$\\ce{#{1:H2O}}$"],
 	["spoiler", "隐藏答案", ":spoiler[#{1:答案}]"],
-	["github", "GitHub 仓库卡片", '::github{repo="#{1:GuFengQwQ/Firefly}"}'],
+	["github", "GitHub 仓库卡片", '::github{repo="#{1:GuFengQwQ/仓库名}"}'],
 	["wiki", "文章卡片", "[[#{1:slug}]]"],
 	["anchor", "文章内链", "[[#{1:slug}##{2:标题}|#{3:链接文字}]]"],
 	[
@@ -62,7 +62,7 @@ const snippets = [
 	],
 	[
 		"plantuml",
-		"PlantUML · 使用外部渲染服务",
+		"PlantUML · 本地绘图，发布使用外部服务",
 		"```plantuml\n@startuml\n#{1:Client} -> #{2:Server}: #{3:GET}\n@enduml\n```",
 	],
 	[

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-export async function launchStudio(t) {
+export async function launchStudio(t, env = {}) {
 	assert.ok(existsSync("dist/server/entry.mjs"), "Run pnpm studio:build first");
 	const listener = createServer().listen(0, "127.0.0.1");
 	await once(listener, "listening");
@@ -25,13 +25,14 @@ export async function launchStudio(t) {
 			env: {
 				...Object.fromEntries(
 					Object.entries(process.env).filter(
-						([key]) => !/^FIREFLY_/i.test(key),
+						([key]) => !/^(FIREFLY_|TURNSTILE_|CONSOLE_ORIGIN$)/i.test(key),
 					),
 				),
 				FIREFLY_DATA: db.path,
 				FIREFLY_PASSWORD: password,
 				FIREFLY_ORIGIN: origin,
 				PORT: String(port),
+				...env,
 			},
 			stdio: ["ignore", "inherit", "inherit"],
 			windowsHide: true,

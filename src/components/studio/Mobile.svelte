@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronRight, LogOut, PenLine } from "lucide-svelte";
 import avatar from "@/assets/images/avatar.webp";
 import type { Status } from "./client";
 import { menu, type Page } from "./menu";
+import { blogUrl } from "./urls";
 
 let { view, stats, logout }: { view: Page; stats: Status; logout: () => void } =
 	$props();
@@ -12,7 +13,7 @@ const dock: Page[] = ["home", "posts", "comments", "settings"];
 {#if view==="home"}
 	<main class="mobile-hub stack">
 		<header class="toolbar">
-			<a href="/" class="row"><img src={avatar.src} alt="" width="45" height="45"/><strong>GuFengQwQ</strong><ArrowUpRight size={17}/></a>
+			<a href={blogUrl("/")} class="row"><img src={avatar.src} alt="" width="45" height="45"/><strong>GuFengQwQ</strong><ArrowUpRight size={17}/></a>
 			<button class="btn" aria-label="退出登录" onclick={logout}><LogOut size={20}/></button>
 		</header>
 		<h1>{stats.title}</h1>

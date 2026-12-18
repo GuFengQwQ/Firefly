@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Express, Request, Router } from "express";
 import { HttpError } from "./context.ts";
+import type { Challenge } from "./turnstile.ts";
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 const lifetime = 12 * 3600 * 1000;
@@ -10,13 +11,20 @@ export function secureApi(
 	admin: Router,
 	origin: URL,
 	password: string,
+	username = "admin",
+	consoleUrl = origin,
+	challenge?: Challenge,
 ) {
 	if (password.length < 14 || password.length > 1024)
 		throw new Error("请设置 14 到 1024 个字符的 FIREFLY_PASSWORD。");
+	if (!username.trim() || username.length > 64 || username !== username.trim())
+		throw new Error(
+			"请设置 1 到 64 个字符的 FIREFLY_USERNAME，首尾不得为空格。",
+		);
 	const secret = digest(password);
 	const sessions = new Map<string, number>();
 	const failures = new Map<string, { count: number; expiry: number }>();
-	const secure = origin.protocol === "https:";
+	const secure = consoleUrl.protocol === "https:";
 	const cookie = secure ? "__Host-firefly" : "firefly";
 	const options = {
 		httpOnly: true,
@@ -32,19 +40,30 @@ export function secureApi(
 		return item?.slice(cookie.length + 1) ?? "";
 	}
 	app.use("/api", (req, res, next) => {
+		const onConsole = /^\/admin(?:\/|$)/i.test(req.path);
+		const expected = onConsole ? consoleUrl : origin;
+		if (
+			origin.host !== consoleUrl.host &&
+			onConsole &&
+			req.headers.host?.toLowerCase() !== consoleUrl.host
+		)
+			throw new HttpError(404, "接口不存在");
 		res.set("Cache-Control", "no-store");
 		if (
 			!["GET", "HEAD"].includes(req.method) &&
-			(req.headers.origin !== origin.origin ||
+			(req.headers.origin !== expected.origin ||
 				req.get("Sec-Fetch-Site") === "cross-site")
 		)
 			throw new HttpError(403, "请从本站提交请求");
 		next();
 	});
 	admin.get("/session", (req, res) => {
-		res.json({ authenticated: (sessions.get(session(req)) || 0) > Date.now() });
+		res.json({
+			siteKey: challenge?.siteKey,
+			authenticated: (sessions.get(session(req)) || 0) > Date.now(),
+		});
 	});
-	admin.post("/login", (req, res) => {
+	admin.post("/login", async (req, res) => {
 		const ip = req.ip || "local";
 		const now = Date.now();
 		for (const [key, value] of failures)
@@ -55,15 +74,21 @@ export function secureApi(
 		};
 		if (attempt.count >= 6 || failures.size >= 2048)
 			throw new HttpError(429, "尝试次数过多，请稍后重试");
+		// Reserve an attempt before awaiting the remote check, so concurrent
+		// submissions cannot all pass a stale rate-limit counter.
+		attempt.count++;
+		failures.set(ip, attempt);
+		if (challenge) await challenge.verify(req.body?.token);
 		const value = req.body?.password;
+		const account =
+			req.body?.username === undefined ? "admin" : req.body.username;
 		if (
 			typeof value !== "string" ||
 			value.length > 1024 ||
-			!timingSafeEqual(digest(value), secret)
+			!timingSafeEqual(digest(value), secret) ||
+			account !== username
 		) {
-			attempt.count++;
-			failures.set(ip, attempt);
-			throw new HttpError(401, "管理密码错误");
+			throw new HttpError(401, "管理账号或密码错误");
 		}
 		failures.delete(ip);
 		sessions.delete(session(req));

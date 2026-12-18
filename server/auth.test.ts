@@ -43,7 +43,11 @@ test("administration requires a session, same origin, limited login attempts and
 		(await post("login", { password }, "https://other.example")).status,
 		403,
 	);
-	const result = await post("login", { password });
+	assert.equal(
+		(await post("login", { username: "guest", password })).status,
+		401,
+	);
+	const result = await post("login", { username: "admin", password });
 	assert.ok(result.ok);
 	const header = result.headers.get("set-cookie");
 	assert.ok(header);

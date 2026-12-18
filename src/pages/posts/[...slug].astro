@@ -200,7 +200,10 @@ const jsonLd = {
 	],
 };
 
-const relatedPosts = await getRelatedPosts(entry, 5);
+// 随机推荐只需排除页面上已经展示的相关文章。
+const relatedPosts = siteConfig.post.relatedPosts
+	? await getRelatedPosts(entry, 5)
+	: [];
 const seriesData = await getSeriesPosts(entry);
 ---
 

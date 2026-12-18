@@ -13,6 +13,7 @@ import { api, toast } from "./client";
 import FriendDialog from "./FriendDialog.svelte";
 import RemoveDialog from "./RemoveDialog.svelte";
 import { errorMessage, type Friend } from "./social";
+import { blogUrl } from "./urls";
 import "./social.css";
 
 let editor: FriendDialog;
@@ -95,7 +96,7 @@ async function change(friend: Friend, action: "toggle" | "delete") {
 					已展示 {items.filter((item) => item.enabled).length} 个站点，共 {items.length} 个
 				{/if}
 			</small>
-			<a href="/friends/" target="_blank" rel="noopener noreferrer" class="public-link">查看友链页<ArrowUpRight size={16} /></a>
+			<a href={blogUrl("/friends/")} target="_blank" rel="noopener noreferrer" class="public-link">查看友链页<ArrowUpRight size={16} /></a>
 		</div>
 		<div class="panel social-list" aria-busy={loading}>
 			{#each results as item (item.id)}

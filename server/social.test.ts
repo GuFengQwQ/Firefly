@@ -6,6 +6,7 @@ import express, { type ErrorRequestHandler } from "express";
 import { friendsConfig } from "../src/config/friendsConfig.ts";
 import { HttpError } from "./context.ts";
 import { parseFriend } from "./friend-parser.ts";
+import { defaultSettings } from "./settings.ts";
 import { installSocial, listPublicFriends, spamReason } from "./social.ts";
 
 const template =
@@ -21,11 +22,7 @@ async function fixture(t: TestContext) {
 	const admin = express.Router();
 	app.use("/api/admin", admin);
 	const config = {
-		title: "",
-		subtitle: "",
-		bannerTitle: "",
-		bio: "",
-		description: "",
+		...defaultSettings,
 		commentsEnabled: true,
 		moderateAll: false,
 		spamKeywords: "代考，推广链接",

@@ -2,6 +2,14 @@ import type { SiteConfig } from "@/types/siteConfig";
 import { resolvePageToggles } from "../utils/page-toggle-utils";
 import { resolveSiteLang } from "../utils/site-config-utils";
 
+// 仅把前端个性化面板依赖的默认值传给浏览器，其余后台设置留在服务端。
+function displaySettings() {
+	return (
+		globalThis.__firefly?.settings() ??
+		(typeof window !== "undefined" ? window.__fireflyDisplay : undefined)
+	);
+}
+
 // 定义站点语言
 // 语言代码，例如：'zh_CN', 'zh_TW', 'en', 'ja', 'ru', 'ko', 'es'。
 const SITE_LANG = resolveSiteLang("zh_CN");
@@ -62,38 +70,58 @@ export const siteConfig: SiteConfig = {
 	},
 
 	// 站点关键词
-	keywords: [
-		"GuFengQwQ",
-		"算法竞赛",
-		"competitive-programming",
-		"算法",
-		"数据结构",
-		"ACGN",
-		"博客",
-		"技术博客",
-		"静态博客",
-	],
+	get keywords() {
+		return (
+			globalThis.__firefly
+				?.settings()
+				.keywords.split(/[,，]/)
+				.map((word) => word.trim())
+				.filter(Boolean) ?? [
+				"GuFengQwQ",
+				"算法竞赛",
+				"competitive-programming",
+				"算法",
+				"数据结构",
+				"ACGN",
+				"博客",
+				"技术博客",
+				"静态博客",
+			]
+		);
+	},
 
 	// 主题色
 	themeColor: {
 		// 夜间与日间的默认色相，范围从 0 到 360。未设置 lightHue 时两者共用 hue。
-		hue: 250,
-		lightHue: 2,
+		get hue() {
+			return displaySettings()?.hue ?? 250;
+		},
+		get lightHue() {
+			return displaySettings()?.lightHue ?? 2;
+		},
 		// 默认模式："light" 亮色，"dark" 暗色，"system" 跟随系统
-		defaultMode: "system",
+		get defaultMode() {
+			return displaySettings()?.themeMode ?? "system";
+		},
 	},
 
 	// 页面整体宽度（单位：rem）
 	// 数值越大可以让页面内容区域更宽
 	// 在使用单侧栏边栏时，建议调低一些宽度以获得更好的视觉效果。
-	pageWidth: 100,
+	get pageWidth() {
+		return globalThis.__firefly?.settings().pageWidth ?? 100;
+	},
 
 	// 网站Card样式配置
 	card: {
 		// 是否开启卡片边框和阴影，开启后让网站更有立体感
-		border: false,
+		get border() {
+			return displaySettings()?.cardBorder ?? false;
+		},
 		// 是否让卡片风格跟随主题色相
-		followTheme: false,
+		get followTheme() {
+			return displaySettings()?.cardFollowTheme ?? false;
+		},
 	},
 
 	// Favicon 配置
@@ -136,11 +164,17 @@ export const siteConfig: SiteConfig = {
 			return globalThis.__firefly?.settings().subtitle || "GuFengQwQ";
 		},
 		// 全宽导航栏，导航栏是否占满屏幕宽度
-		widthFull: false,
+		get widthFull() {
+			return globalThis.__firefly?.settings().navbarFull ?? false;
+		},
 		// 导航菜单对齐方式，left：左对齐，center：居中
-		menuAlign: "center",
+		get menuAlign() {
+			return globalThis.__firefly?.settings().menuAlign ?? "center";
+		},
 		// 导航栏图标和标题是否跟随主题色
-		followTheme: false,
+		get followTheme() {
+			return globalThis.__firefly?.settings().navbarFollowTheme ?? false;
+		},
 		// 导航栏模式navbarMode：
 		// "static"：不固定，随页面滚动消失
 		// "fixed"：固定在顶部常显
@@ -149,7 +183,9 @@ export const siteConfig: SiteConfig = {
 	},
 
 	// 站点开始日期，用于统计运行天数
-	siteStartDate: "2006-08-17",
+	get siteStartDate() {
+		return globalThis.__firefly?.settings().siteStartDate ?? "2006-08-17";
+	},
 
 	// 站点时区（IANA 时区字符串），用于格式化bangumi、rss里的构建日期时间等等..
 	// 示例："Asia/Shanghai", "UTC", 如果为空，则按照构建服务器的时区进行时区转换
@@ -158,33 +194,49 @@ export const siteConfig: SiteConfig = {
 	// 页面开关配置 - 控制特定页面的访问权限，设为false会返回404并自动隐藏对应的导航栏菜单项
 
 	// 分类导航栏开关，在首页和归档页顶部显示分类快捷导航
-	categoryBar: true,
+	get categoryBar() {
+		return globalThis.__firefly?.settings().categoryBar ?? true;
+	},
 
 	// 分类导航栏按钮样式
 	// "pill"：胶囊，主题色浅底圆角
 	// "rectangle"：矩形，配色同胶囊，仅圆角更小
-	categoryStyle: "rectangle",
+	get categoryStyle() {
+		return globalThis.__firefly?.settings().categoryStyle ?? "rectangle";
+	},
 
 	// 标签样式，作用于文章列表底部标签、标签页和侧边栏标签
 	// "pill"：胶囊，主题色底圆角
 	// "pill-gray"：胶囊，中性灰底圆角
 	// "rectangle"：矩形，主题色底小圆角
-	tagStyle: "pill",
+	get tagStyle() {
+		return globalThis.__firefly?.settings().tagStyle ?? "pill";
+	},
 
 	// 归档页是否折叠非最新年份文章，禁用后默认展开全部年份
-	foldArticle: true,
+	get foldArticle() {
+		return globalThis.__firefly?.settings().foldArticle ?? true;
+	},
 
 	// ── 文章列表布局配置 ──────────────────────────────────
 	postListLayout: {
 		// 默认布局模式："list" 列表模式（单列布局），"grid" 网格模式（多列布局）
-		defaultMode: "list",
+		get defaultMode() {
+			return displaySettings()?.defaultLayout ?? "list";
+		},
 		// 移动端默认布局模式，不设置则跟随 defaultMode
-		mobileDefaultMode: "grid",
+		get mobileDefaultMode() {
+			return displaySettings()?.mobileLayout ?? "grid";
+		},
 		// 列表模式下封面图显示在哪一侧："right" 右侧，"left" 左侧
 		// 网格模式的封面固定在卡片顶部，不受此项影响
-		coverPosition: "right",
+		get coverPosition() {
+			return globalThis.__firefly?.settings().coverPosition ?? "right";
+		},
 		// 文章简介显示行数，设为 0 则不截断
-		descriptionLines: 2,
+		get descriptionLines() {
+			return globalThis.__firefly?.settings().descriptionLines ?? 2;
+		},
 		// 文章卡片底部统计和发布日期是否显示图标
 		showStatsIcons: true,
 		// 标签显示位置
@@ -236,7 +288,9 @@ export const siteConfig: SiteConfig = {
 	// 分页配置
 	pagination: {
 		// 每页显示的文章数量
-		postsPerPage: 10,
+		get postsPerPage() {
+			return globalThis.__firefly?.settings().postsPerPage ?? 10;
+		},
 	},
 
 	// ── 文章内容页配置 ──────────────────────────────────
@@ -250,17 +304,29 @@ export const siteConfig: SiteConfig = {
 			enablePythonMarkdownAdmonitions: false,
 		},
 		// 文章页底部的"上次编辑时间"卡片开关
-		showLastModified: false,
+		get showLastModified() {
+			return globalThis.__firefly?.settings().showLastModified ?? false;
+		},
 		// 文章过期阈值（天数），超过此天数才显示"上次编辑"卡片
-		outdatedThreshold: 30,
+		get outdatedThreshold() {
+			return globalThis.__firefly?.settings().outdatedThreshold ?? 30;
+		},
 		// 是否显示文章页的分享按钮
-		share: false,
+		get share() {
+			return globalThis.__firefly?.settings().share ?? false;
+		},
 		// 是否显示上一篇/下一篇文章导航
-		postNavigation: false,
+		get postNavigation() {
+			return globalThis.__firefly?.settings().postNavigation ?? false;
+		},
 		// 是否显示相关文章推荐
-		relatedPosts: false,
+		get relatedPosts() {
+			return globalThis.__firefly?.settings().relatedPosts ?? false;
+		},
 		// 是否显示随机文章推荐
-		randomPosts: false,
+		get randomPosts() {
+			return globalThis.__firefly?.settings().randomPosts ?? false;
+		},
 		// OpenGraph图片功能，注意开启后要渲染很长时间，不建议本地调试的时候开启
 		generateOgImages: import.meta.env?.FIREFLY_DYNAMIC !== "1",
 		// 沉浸阅读配置：电脑端文章详情页右下角按钮，进入后只留文章卡片+左侧目录
@@ -279,7 +345,9 @@ export const siteConfig: SiteConfig = {
 	// ── Bilibili配置 ──────────────────────────────────
 	bilibili: {
 		// 你的 Bilibili 用户 UID
-		uid: "408272116",
+		get uid() {
+			return globalThis.__firefly?.settings().bilibiliUid ?? "408272116";
+		},
 	},
 
 	// ── 番组计划bangumi配置 ──────────────────────────────────
@@ -373,12 +441,24 @@ export const siteConfig: SiteConfig = {
 		// 订阅条目内容模式：
 		// - "full": 包含文章正文全文（默认）
 		// - "summary": 仅包含文章摘要/描述，不含正文，体积更小
-		contentMode: "full",
+		get contentMode() {
+			return globalThis.__firefly?.settings().feedMode ?? "full";
+		},
 	},
 
 	// 站点语言，在本配置文件顶部SITE_LANG定义
 	lang: SITE_LANG,
 
 	// 页面开关配置，在本配置文件顶部pages定义
-	pages,
+	get pages() {
+		const settings = globalThis.__firefly?.settings();
+		return settings
+			? {
+					...pages,
+					friends: settings.friendsEnabled,
+					guestbook: settings.guestbookEnabled,
+					bilibili: settings.bilibiliEnabled,
+				}
+			: pages;
+	},
 };

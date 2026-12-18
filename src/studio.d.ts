@@ -2,6 +2,18 @@ import type { Post, Settings } from "./components/studio/client";
 import type { FriendLink } from "./types/friendsConfig";
 
 declare global {
+	interface Window {
+		__fireflyDisplay?: Pick<
+			Settings,
+			| "hue"
+			| "lightHue"
+			| "themeMode"
+			| "cardBorder"
+			| "cardFollowTheme"
+			| "defaultLayout"
+			| "mobileLayout"
+		>;
+	}
 	interface ImportMetaEnv {
 		readonly FIREFLY_DYNAMIC?: string;
 	}
@@ -23,6 +35,7 @@ declare global {
 					  }
 					| undefined;
 				friends(): FriendLink[];
+				series(): { id: number; name: string }[];
 				settings(): Settings;
 		  };
 }

@@ -10,7 +10,11 @@ services:
       - "127.0.0.1:4321:4321"
     environment:
       FIREFLY_ORIGIN: https://blog.gufengqwq.top
+      CONSOLE_ORIGIN: https://console.gufengqwq.top
+      FIREFLY_USERNAME: ${FIREFLY_USERNAME:-admin}
       FIREFLY_PASSWORD: ${FIREFLY_PASSWORD:?Set FIREFLY_PASSWORD in .env}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:?Set TURNSTILE_SITE_KEY in .env}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:?Set TURNSTILE_SECRET_KEY in .env}
       FIREFLY_PROXY: "1"
     volumes:
       - type: bind

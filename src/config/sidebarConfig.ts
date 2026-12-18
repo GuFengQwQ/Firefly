@@ -3,7 +3,7 @@ import type { SidebarLayoutConfig } from "../types/sidebarConfig";
 /**
  * 侧边栏布局配置
  */
-export const sidebarLayoutConfig: SidebarLayoutConfig = {
+const defaults: SidebarLayoutConfig = {
 	// 是否启用侧边栏功能
 	enable: true,
 
@@ -48,7 +48,9 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件类型：公告组件
 			type: "announcement",
 			// 是否启用该组件
-			enable: false,
+			get enable() {
+				return globalThis.__firefly?.settings().announcementEnabled ?? false;
+			},
 			// 组件位置
 			position: "top",
 			// 是否在文章详情页显示
@@ -139,7 +141,9 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件类型：站点统计组件
 			type: "stats",
 			// 是否启用该组件
-			enable: false,
+			get enable() {
+				return globalThis.__firefly?.settings().showSiteStats ?? false;
+			},
 			// 组件位置
 			position: "top",
 			// 是否在文章详情页显示
@@ -256,7 +260,9 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件类型：公告组件
 			type: "announcement",
 			// 是否启用该组件
-			enable: false,
+			get enable() {
+				return globalThis.__firefly?.settings().announcementEnabled ?? false;
+			},
 			// 是否在文章详情页显示
 			showOnPostPage: true,
 		},
@@ -305,7 +311,9 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			// 组件类型：站点统计组件
 			type: "stats",
 			// 是否启用该组件
-			enable: false,
+			get enable() {
+				return globalThis.__firefly?.settings().showSiteStats ?? false;
+			},
 			// 是否在文章详情页显示
 			showOnPostPage: true,
 		},
@@ -325,4 +333,30 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			},
 		},
 	],
+};
+
+export const sidebarLayoutConfig: SidebarLayoutConfig = {
+	...defaults,
+	get position() {
+		return (
+			globalThis.__firefly?.settings().sidebarPosition ?? defaults.position
+		);
+	},
+	get hideSidebarOnPostPage() {
+		return (
+			globalThis.__firefly?.settings().hideSidebarOnPost ??
+			defaults.hideSidebarOnPostPage
+		);
+	},
+	// 在后台切换成单侧栏时，将资料、公告与归档日历移到所选一侧。
+	get leftComponents() {
+		return globalThis.__firefly?.settings().sidebarPosition === "left"
+			? [...defaults.leftComponents, ...defaults.rightComponents]
+			: defaults.leftComponents;
+	},
+	get rightComponents() {
+		return globalThis.__firefly?.settings().sidebarPosition === "right"
+			? [...defaults.leftComponents, ...defaults.rightComponents]
+			: defaults.rightComponents;
+	},
 };

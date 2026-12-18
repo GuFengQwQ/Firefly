@@ -1,20 +1,15 @@
 import { type ChildProcess, fork } from "node:child_process";
 import type { MarkdownHeading } from "@astrojs/markdown-remark";
-import { HttpError } from "./context.ts";
+import type { WikiPost } from "../src/plugins/studio-markdown.ts";
 
-export interface WikiPost {
-	slug: string;
-	title: string;
-	description?: string;
-	category?: string;
-	tags?: string[];
-	published?: string | Date;
-	image?: string;
-}
+export type { WikiPost } from "../src/plugins/studio-markdown.ts";
+
+import { HttpError } from "./context.ts";
 
 export interface MarkdownJob {
 	source: string;
 	slug?: string;
+	assetRoot?: string;
 	posts?: WikiPost[];
 }
 
@@ -89,16 +84,11 @@ export async function renderMarkdown(
 	source: string,
 	slug?: string,
 	posts?: WikiPost[],
-	cancelled?: () => boolean,
+	assetRoot = slug,
 ): Promise<RenderedMarkdown> {
 	if (pending >= 8) throw new HttpError(429, "渲染请求过多，请稍后再试");
 	pending++;
-	const result = tail.then(() => {
-		// The editor aborts older previews as it receives fresh input. Skip
-		// stale work before passing a potentially large post through IPC.
-		if (cancelled?.()) throw new HttpError(409, "预览已取消");
-		return dispatch({ source, slug, posts });
-	});
+	const result = tail.then(() => dispatch({ source, slug, posts, assetRoot }));
 	tail = result.then(
 		() => undefined,
 		() => undefined,

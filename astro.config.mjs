@@ -1,6 +1,7 @@
 import { setMaxListeners } from "node:events";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
+import { fileURLToPath } from "node:url";
 import cloudflare from "@astrojs/cloudflare";
 import { unified } from "@astrojs/markdown-remark";
 import mdx from "@astrojs/mdx";
@@ -254,6 +255,7 @@ export default defineConfig({
 		processor: unified(markdownOptions()),
 	},
 	vite: {
+		worker: { format: "es" },
 		define: {
 			"import.meta.env.FIREFLY_DYNAMIC": JSON.stringify(dynamic ? "1" : "0"),
 		},
@@ -265,6 +267,12 @@ export default defineConfig({
 		},
 		resolve: {
 			alias: {
+				// Vite resolves browser exports in module workers too. These two
+				// Markdown helpers need their DOM-free entry points there.
+				...(dynamic ? {
+					"decode-named-character-reference": fileURLToPath(import.meta.resolve("decode-named-character-reference")),
+					"hast-util-from-html-isomorphic": fileURLToPath(import.meta.resolve("hast-util-from-html-isomorphic")),
+				} : {}),
 				"@rehype-callouts-theme": `rehype-callouts/theme/${siteConfig.post.rehypeCallouts.theme}`,
 			},
 		},

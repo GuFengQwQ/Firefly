@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	statSync,
+	unlinkSync,
+} from "node:fs";
 import { open, rename, statfs, unlink } from "node:fs/promises";
 import { extname, join } from "node:path";
 import type { Request, Response } from "express";
@@ -11,14 +17,18 @@ import {
 	mediaAccept,
 } from "../src/components/studio/media-types.ts";
 import { HttpError, type StudioContext } from "./context.ts";
+import {
+	imageFiles,
+	type RepositoryImage,
+	repositoryImages,
+	safeFolder,
+} from "./media-sources.ts";
 
 const defaults = { images: "articles", files: "attachments" };
-const limits = { images: 20, files: 32 };
-const MiB = 1024 ** 2;
+const diskReserve = 128 * 1024 ** 2;
 const textTypes = mediaAccept.text.split(",");
 const fileTypes = [...textTypes, ...mediaAccept.files.split(",")];
 const imageTypes = mediaAccept.images.split(",");
-const safeFolder = /^[\p{L}\p{N}_-][\p{L}\p{N}_ -]{0,39}$/u;
 
 type MediaRow = Omit<FileMedia, "url" | "thumb" | "readonly" | "markdown">;
 
@@ -65,54 +75,31 @@ function mediaDetails(row: MediaRow, original?: string): FileMedia {
 	};
 }
 
-// Repository assets stay in place across deployments. Never derive a disk path
-// from a folder or filename supplied by a client.
-function scanGallery() {
-	const gallery = ["dist/client/gallery", "public/gallery"].find((dir) =>
-		existsSync(dir),
+function originalDetails({ folder, name, size }: RepositoryImage) {
+	const url =
+		"/gallery/" +
+		encodeURIComponent(folder) +
+		"/" +
+		encodeURIComponent(name).replaceAll("(", "%28").replaceAll(")", "%29");
+	const item = mediaDetails(
+		{
+			id: url,
+			kind: "images",
+			folder,
+			name,
+			size,
+			originalSize: size,
+			width: null,
+			height: null,
+		},
+		url,
 	);
-	const originals: FileMedia[] = [];
-	if (!gallery) return originals;
-	for (const dir of readdirSync(gallery, { withFileTypes: true })) {
-		if (!dir.isDirectory() || !safeFolder.test(dir.name)) continue;
-		const base = join(gallery, dir.name);
-		for (const file of readdirSync(base, { withFileTypes: true })) {
-			if (
-				!file.isFile() ||
-				!imageTypes.includes(extname(file.name).toLowerCase())
-			)
-				continue;
-			const size = statSync(join(base, file.name)).size;
-			const url =
-				"/gallery/" +
-				encodeURIComponent(dir.name) +
-				"/" +
-				encodeURIComponent(file.name)
-					.replaceAll("(", "%28")
-					.replaceAll(")", "%29");
-			const item = mediaDetails(
-				{
-					id: url,
-					kind: "images",
-					folder: dir.name,
-					name: file.name,
-					size,
-					originalSize: size,
-					width: null,
-					height: null,
-				},
-				url,
-			);
-			if (
-				existsSync(
-					join("dist/client/gallery-previews", dir.name, `${file.name}.webp`),
-				)
-			)
-				item.thumb = `${url.replace("/gallery/", "/gallery-previews/")}.webp`;
-			originals.push(item);
-		}
+	if (
+		existsSync(join("dist/client/gallery-previews", folder, `${name}.webp`))
+	) {
+		item.thumb = `${url.replace("/gallery/", "/gallery-previews/")}.webp`;
 	}
-	return originals;
+	return item;
 }
 
 async function readPrefix(path: string, length: number) {
@@ -179,25 +166,56 @@ async function receiveFile(
 	res: Response,
 	kind: MediaKind,
 	dest: string,
+	tempName: string,
 ) {
+	// Check both the declared request length and the actual file stream. A
+	// reverse proxy may forward the body in chunks, without Content-Length.
+	const remaining = await uploadSpace(dest);
+	if (req.aborted || res.destroyed) throw new HttpError(400, "上传已取消");
+	if (!remaining || Number(req.headers["content-length"]) > remaining)
+		throw insufficientSpace();
 	const upload = multer({
-		dest,
+		storage: multer.diskStorage({
+			destination: dest,
+			filename: (_req, _file, done) => done(null, tempName),
+		}),
 		defParamCharset: "utf8",
-		limits: { fields: 0, files: 1, parts: 1, fileSize: limits[kind] * MiB },
+		limits: { fields: 0, files: 1, parts: 1, fileSize: remaining },
+		fileFilter(_req, file, done) {
+			try {
+				file.originalname = parseName(file.originalname, kind);
+			} catch (error) {
+				return done(error as Error);
+			}
+			done(null, true);
+		},
 	}).single("file");
 	await new Promise<void>((resolve, reject) => {
 		upload(req, res, (error) => {
 			if (!error) return resolve();
-			if (error.code === "LIMIT_FILE_SIZE")
-				return reject(new HttpError(413, `单个文件最大 ${limits[kind]} MiB`));
+			if (error instanceof HttpError) return reject(error);
+			if (["LIMIT_FILE_SIZE", "ENOSPC", "EDQUOT"].includes(error.code))
+				return reject(insufficientSpace());
 			reject(new HttpError(400, "每次请选择一个有效文件"));
 		});
 	});
-	if (!req.file?.size) {
-		if (req.file) await unlink(req.file.path);
-		throw new HttpError(400, "文件不能为空");
-	}
+	if (!req.file?.size) throw new HttpError(400, "文件不能为空");
 	return req.file;
+}
+
+async function uploadSpace(dest: string) {
+	const space = await statfs(dest);
+	return Math.max(
+		0,
+		Math.min(
+			Number.MAX_SAFE_INTEGER - 1,
+			space.bavail * space.bsize - diskReserve,
+		),
+	);
+}
+
+function insufficientSpace() {
+	return new HttpError(507, "磁盘空间不足，请清理空间并为系统预留 128 MiB");
 }
 
 export function installMedia({
@@ -209,6 +227,18 @@ export function installMedia({
 }: StudioContext) {
 	const storage = join(dataDir, "uploads");
 	mkdirSync(storage, { recursive: true, mode: 0o700 });
+	// Recover stale, uncommitted files left by an abrupt process shutdown.
+	for (const entry of readdirSync(storage, { withFileTypes: true })) {
+		if (
+			!entry.isFile() ||
+			!/^\.upload-[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\.part$/.test(
+				entry.name,
+			)
+		)
+			continue;
+		const path = join(storage, entry.name);
+		if (Date.now() - statSync(path).mtimeMs > 24 * 3600_000) unlinkSync(path);
+	}
 	sharp.concurrency(1);
 	sharp.cache({ memory: 16, files: 0, items: 16 });
 	db.exec(
@@ -221,10 +251,51 @@ export function installMedia({
 	const addFolder = db.prepare(
 		"INSERT OR IGNORE INTO media_folders(kind,name) VALUES (?,?)",
 	);
-	const originals = scanGallery();
+	const repository = repositoryImages();
+	const originals = [...repository.values()].map(originalDetails);
 	for (const [kind, folder] of Object.entries(defaults))
 		addFolder.run(kind, folder);
-	for (const item of originals) addFolder.run("images", item.folder);
+	for (const folder of new Set(originals.map((item) => item.folder)))
+		addFolder.run("images", folder);
+
+	// Posts are imported after the media routes are installed. Only include
+	// the original SegTree diagrams already linked from published Markdown.
+	const diagramName = /^image(?:-[1-3])?\.webp$/;
+	function diagrams(requested?: string) {
+		if (requested !== undefined && !diagramName.test(requested)) return [];
+		const files = imageFiles(dataDir, "post-assets", "SegTree");
+		if (
+			!files.length ||
+			!db
+				.prepare(
+					"SELECT 1 FROM sqlite_master WHERE type='table' AND name='posts'",
+				)
+				.get()
+		)
+			return [];
+		const linked = db.prepare(
+			"SELECT 1 FROM posts WHERE draft=0 AND (instr(body, ?) OR instr(body, ?)) LIMIT 1",
+		);
+		return files.filter(
+			({ name }) =>
+				(!requested || name === requested) &&
+				diagramName.test(name) &&
+				!repository.has(`SegTree/${name}`) &&
+				linked.get(`](/post-assets/${name})`, `](/gallery/SegTree/${name})`),
+		);
+	}
+
+	// The path used by sendFile always comes from a verified index entry,
+	// never from a request parameter. Keep gallery URLs stable across builds.
+	app.get("/gallery/:folder/:name", (req, res, next) => {
+		const { folder, name } = req.params;
+		const source =
+			repository.get(`${folder}/${name}`) ??
+			(folder === "SegTree" ? diagrams(name)[0] : undefined);
+		if (!source) return next();
+		res.set("X-Content-Type-Options", "nosniff");
+		res.sendFile(source.path, { maxAge: "1h" });
+	});
 
 	function folderFor(kind: MediaKind, input: unknown) {
 		const folder = parseFolder(input ?? defaults[kind]);
@@ -251,16 +322,18 @@ export function installMedia({
 		res.status(201).json({ folder });
 	});
 
-	admin.get("/media", (req, res) => {
+	admin.get("/media", async (req, res) => {
 		const kind = parseKind(req.query.kind);
+		const imported = kind === "images" ? diagrams().map(originalDetails) : [];
+		if (imported.length) addFolder.run("images", "SegTree");
 		const folder = folderFor(kind, req.query.folder);
 		const folders = db
 			.prepare(
 				"SELECT f.name, COUNT(m.id) AS count FROM media_folders f " +
 					"LEFT JOIN media m ON f.kind=m.kind AND f.name=m.folder WHERE f.kind=? " +
-					"GROUP BY f.name ORDER BY f.name",
+					"GROUP BY f.name ORDER BY f.name = ? DESC, f.name COLLATE NOCASE",
 			)
-			.all(kind) as { name: string; count: number }[];
+			.all(kind, defaults[kind]) as { name: string; count: number }[];
 		const rows = db
 			.prepare(
 				"SELECT * FROM media WHERE kind=? AND folder=? ORDER BY rowid DESC",
@@ -268,85 +341,90 @@ export function installMedia({
 			.all(kind, folder) as MediaRow[];
 		const items = rows.map((row) => mediaDetails(row));
 		if (kind === "images") {
-			for (const original of originals) {
+			for (const original of [...originals, ...imported]) {
 				const match = folders.find((f) => f.name === original.folder);
 				if (match) match.count++;
 				if (original.folder === folder) items.push(original);
 			}
 		}
-		res.json({ folder, folders, items });
+		res.json({
+			folder,
+			folders,
+			items,
+			availableBytes: await uploadSpace(storage),
+		});
 	});
 
-	// Serialize uploads on the 1 GiB host. Multer streams a single file to
-	// a random temporary name, outside the web root.
+	// Only one upload/decoder at a time on the small host. Stage on the same
+	// volume so even a multi-GiB attachment is published by a single rename.
 	let busy = false;
 	admin.post("/media", async (req, res) => {
 		const kind = parseKind(req.query.kind);
 		const folder = folderFor(kind, req.query.folder);
 		if (busy) throw new HttpError(429, "正在处理上一个文件，请稍后重试");
+		const id = randomUUID();
+		const target = join(storage, id);
+		const tempName = `.upload-${id}.part`;
+		let item: FileMedia;
 		busy = true;
 		try {
-			const space = await statfs(storage);
-			if (space.bavail * space.bsize < 128 * MiB)
-				throw new HttpError(507, "磁盘可用空间不足 128 MiB");
-			const file = await receiveFile(req, res, kind, storage);
-			const id = randomUUID();
-			const target = join(storage, id);
-			try {
-				const name = parseName(file.originalname, kind);
-				let info: Pick<MediaRow, "width" | "height" | "size"> = {
-					width: null,
-					height: null,
-					size: file.size,
-				};
-				if (kind === "images") {
-					const { imageMaxEdge, imageQuality } = settings();
-					info = await convertImage(
-						file.path,
-						target,
-						imageMaxEdge,
-						imageQuality,
-					);
-					await unlink(file.path);
-				} else {
-					await rename(file.path, `${target}.bin`);
-				}
-				db.prepare(
-					"INSERT INTO media(id,kind,folder,name,size,originalSize,width,height) VALUES (?,?,?,?,?,?,?,?)",
-				).run(
-					id,
-					kind,
-					folder,
-					name,
-					info.size,
-					file.size,
-					info.width,
-					info.height,
+			const file = await receiveFile(req, res, kind, storage, tempName);
+			const name = file.originalname;
+			let info: Pick<MediaRow, "width" | "height" | "size"> = {
+				width: null,
+				height: null,
+				size: file.size,
+			};
+			if (kind === "images") {
+				const { imageMaxEdge, imageQuality } = settings();
+				info = await convertImage(
+					file.path,
+					target,
+					imageMaxEdge,
+					imageQuality,
 				);
-				res.status(201).json(
-					mediaDetails({
-						id,
-						kind,
-						folder,
-						name,
-						originalSize: file.size,
-						...info,
-					}),
-				);
-			} catch (error) {
-				await Promise.allSettled(
-					[
-						file.path,
-						`${target}.bin`,
-						`${target}.webp`,
-						`${target}.thumb.webp`,
-					].map((path) => unlink(path)),
-				);
-				throw error;
+				await unlink(file.path);
+			} else {
+				await rename(file.path, `${target}.bin`);
 			}
+			if (res.destroyed) throw new HttpError(400, "上传已取消");
+			item = mediaDetails({
+				id,
+				kind,
+				folder,
+				name,
+				originalSize: file.size,
+				...info,
+			});
+			db.prepare(
+				"INSERT INTO media(id,kind,folder,name,size,originalSize,width,height) VALUES (?,?,?,?,?,?,?,?)",
+			).run(
+				id,
+				kind,
+				folder,
+				name,
+				info.size,
+				file.size,
+				info.width,
+				info.height,
+			);
+		} catch (error) {
+			// Multer also cleans up on abort. Include the predetermined path here
+			// for filesystem errors where it never returned a file descriptor.
+			await Promise.allSettled(
+				[
+					join(storage, tempName),
+					`${target}.bin`,
+					`${target}.webp`,
+					`${target}.thumb.webp`,
+				].map((path) => unlink(path)),
+			);
+			if (req.aborted || res.destroyed) return;
+			throw error;
 		} finally {
 			busy = false;
 		}
+		res.status(201).json(item);
 	});
 
 	admin.get("/media/:id/preview", async (req, res) => {

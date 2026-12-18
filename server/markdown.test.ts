@@ -98,9 +98,59 @@ test("imported Markdown keeps details and removes author-supplied scripts and ha
 	);
 });
 
-test("aborted previews do not delay subsequent saves", async () => {
-	const cancelled = renderMarkdown("obsolete", "post", [], () => true);
-	const next = renderMarkdown("actual", "post", []);
-	await assert.rejects(cancelled, { status: 409 });
-	assert.match((await next).html, /actual/);
+test("browser and publisher agree on shared Firefly syntax, relative files and Wiki cards", async () => {
+	const { renderPreview } = await import(
+		"../src/components/studio/browser-markdown.ts"
+	);
+	const source = [
+		"# 标题",
+		"数学 $\\sum_{i=1}^{n} i$，化学 $\\ce{H2O}$。",
+		'???+ warning "注意"\n    正文',
+		":::tip[定义]\n解释\n:::",
+		"答案 :spoiler[42]",
+		"[grid]\n![图一](./test.png)\n![图二](/media/b.webp)\n[/grid]",
+		"[[trees]]",
+		"引用 [[trees#查询|查询]]。\n\n脚注[^1]\n\n[^1]: 说明",
+		'<script>evil()</script>\n\n:img{src="/a" onerror="evil()"}',
+	].join("\n\n");
+	const job = {
+		source,
+		slug: "new",
+		assetRoot: "before",
+		posts: [{ slug: "ds/trees", title: "树与森林" }],
+	};
+	const preview = await renderPreview(job);
+	const { html } = await renderMarkdown(
+		source,
+		job.slug,
+		job.posts,
+		job.assetRoot,
+	);
+	assert.equal(preview, html);
+	assert.match(preview, /\/posts\/before\/test.png/);
+	assert.match(preview, /树与森林/);
+	assert.doesNotMatch(preview, /evil|onerror|<script/);
+});
+
+test("browser highlights code and keeps diagram source local", async () => {
+	const { renderPreview } = await import(
+		"../src/components/studio/browser-markdown.ts"
+	);
+	const html = await renderPreview({
+		slug: "demo",
+		source: [
+			'```cpp title="main.cpp" {1}\nint main() {}\n```',
+			"```sh npm2yarn\nnpm install astro\n```",
+			"```mermaid\ngraph LR\nA --> B\n```",
+			'```plantuml\nA -> B: "private"\n```',
+		].join("\n\n"),
+	});
+	assert.match(html, /class="expressive-code"/);
+	assert.match(html, /main.cpp/);
+	assert.match(html, /ec-line highlight mark/);
+	assert.match(html, /hljs-/);
+	assert.match(html, /data-rcg-label="pnpm"/);
+	assert.match(html, /class="mermaid-diagram" data-mermaid=/);
+	assert.match(html, /class="plantuml-diagram" data-plantuml=/);
+	assert.doesNotMatch(html, /<script|<img|https?:/);
 });

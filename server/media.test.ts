@@ -1,21 +1,40 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import {
+	mkdir,
+	mkdtemp,
+	readdir,
+	rm,
+	utimes,
+	writeFile,
+} from "node:fs/promises";
+import { request as httpRequest, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type TestContext, test } from "node:test";
 import express, { type ErrorRequestHandler } from "express";
 import sharp from "sharp";
+import { defaults } from "../src/components/studio/display.ts";
 import type {
 	FileMedia,
 	MediaListing,
 } from "../src/components/studio/media-types.ts";
+import { blogUrl } from "../src/components/studio/urls.ts";
+import { parseDisplay } from "./appearance.ts";
 import { HttpError } from "./context.ts";
 import { installMedia } from "./media.ts";
+import { repositoryImages } from "./media-sources.ts";
+import { defaultSettings } from "./settings.ts";
 
-async function setup(t: TestContext) {
+async function setup(t: TestContext, prepare?: (dir: string) => Promise<void>) {
 	const dataDir = await mkdtemp(join(tmpdir(), "firefly-media-"));
+	if (prepare) {
+		const dir = join(dataDir, "uploads");
+		await mkdir(dir);
+		await prepare(dir);
+	}
 	const db = new DatabaseSync(":memory:");
 	const app = express();
 	const admin = express.Router();
@@ -28,12 +47,7 @@ async function setup(t: TestContext) {
 		dataDir,
 		publicPosts: () => [],
 		settings: () => ({
-			title: "",
-			subtitle: "",
-			bannerTitle: "",
-			bio: "",
-			description: "",
-			spamKeywords: "",
+			...defaultSettings,
 			commentsEnabled: false,
 			moderateAll: false,
 			imageQuality: 82,
@@ -49,14 +63,16 @@ async function setup(t: TestContext) {
 	const server = app.listen(0, "127.0.0.1");
 	await once(server, "listening");
 	t.after(async () => {
+		server.closeAllConnections();
 		await new Promise<void>((resolve) => server.close(() => resolve()));
 		db.close();
 		await rm(dataDir, { recursive: true, force: true });
 	});
 	const address = server.address();
 	assert.ok(address && typeof address !== "string");
+	const base = `http://127.0.0.1:${address.port}`;
 	const request = (path: string, init?: RequestInit) =>
-		fetch(`http://127.0.0.1:${address.port}${path}`, init);
+		fetch(base + path, init);
 	const media = (suffix: string, init?: RequestInit) =>
 		request(`/api/admin/media${suffix}`, init);
 	const upload = (query: string, name: string, data: Blob) => {
@@ -71,8 +87,215 @@ async function setup(t: TestContext) {
 			headers: { "Content-Type": "application/json" },
 		});
 	const stored = () => readdir(join(dataDir, "uploads"));
-	return { request, media, upload, folder, stored };
+	const begin = (headers: Record<string, string> = {}) =>
+		httpRequest(`${base}/api/admin/media?kind=files`, {
+			method: "POST",
+			headers: {
+				"Content-Type": "multipart/form-data; boundary=test-data",
+				...headers,
+			},
+		});
+	return { request, media, upload, folder, stored, begin, db, dataDir };
 }
+
+test("repository includes only blog media and skips private albums, unlisted sources and game interface assets", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "media-sources-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	for (const path of [
+		"dist/client/gallery/猫/玩具.webp",
+		"dist/client/gallery/encrypted-test/secret.jpg",
+		"dist/client/gallery/猫/.private.webp",
+		"dist/client/gallery/猫/card.svg",
+		"dist/client/favicon/site.ico",
+		"dist/client/favicon/logo.png",
+		"dist/client/pio/models/avatar.png",
+		"src/assets/images/DesktopWallpaper/d2.webp",
+		"src/assets/images/DesktopWallpaper/unused.webp",
+		"src/assets/images/temporary.webp",
+		"src/assets/studio-watch/card.png",
+		"src/content/posts/draft/secret.webp",
+	]) {
+		await mkdir(join(root, path, ".."), { recursive: true });
+		await writeFile(join(root, path), "fixture");
+	}
+	assert.deepEqual([...repositoryImages(root).keys()].sort(), [
+		"DesktopWallpaper/d2.webp",
+		"favicon/logo.png",
+		"猫/玩具.webp",
+	]);
+});
+
+test("all bundled media groups provide read-only images with stable public URLs", async (t) => {
+	const { media, request } = await setup(t);
+	const groups = {
+		articles: "SegTree.webp",
+		friends: "Rouming.webp",
+		DesktopWallpaper: "d1.webp",
+		MobileWallpaper: "m7.webp",
+		logo: "Hikari-64x64.webp",
+		avatar: "avatar.webp",
+		effects: "sakura.webp",
+		favicon: "Tairitsu-64x64.webp",
+	};
+	for (const [folder, name] of Object.entries(groups)) {
+		const listing: MediaListing = await (
+			await media(`?kind=images&folder=${folder}`)
+		).json();
+		assert.equal(listing.folder, folder);
+		assert.equal(
+			listing.folders.find((f) => f.name === folder)?.count,
+			listing.items.length,
+		);
+		assert.ok(listing.items.every((item) => item.readonly));
+		const item = listing.items.find((image) => image.name === name);
+		assert.ok(item);
+		assert.equal(item.url, `/gallery/${folder}/${name}`);
+		assert.equal(blogUrl(item.url), `https://blog.gufengqwq.top${item.url}`);
+		assert.equal(
+			parseDisplay({ ...defaults, wallpaper: item.url }).wallpaper,
+			item.url,
+		);
+		const image = await request(item.url, { method: "HEAD" });
+		assert.equal(image.status, 200);
+		assert.equal(image.headers.get("content-type"), "image/webp");
+		assert.equal(Number(image.headers.get("content-length")), item.size);
+	}
+	for (const url of [
+		"/gallery/studio-watch/card.png",
+		"/gallery/DesktopWallpaper/%2E%2E%2Favatar.webp",
+		"/gallery/logo/unknown.webp",
+	]) {
+		assert.equal((await request(url)).status, 404);
+	}
+});
+
+test("SegTree only exposes imported diagrams still referenced by a public article", async (t) => {
+	const { db, dataDir, media, request } = await setup(t);
+	const dir = join(dataDir, "post-assets");
+	await mkdir(dir);
+	for (const name of [
+		"image.webp",
+		"image-1.webp",
+		"image-2.webp",
+		"private.webp",
+	])
+		await writeFile(join(dir, name), "fixture");
+	db.exec("CREATE TABLE posts(body TEXT, draft INTEGER)");
+	const insert = db.prepare("INSERT INTO posts VALUES (?,?)");
+	insert.run("![visible](/post-assets/image.webp)", 0);
+	insert.run("![private](/post-assets/image-1.webp)", 1);
+	const listing: MediaListing = await (
+		await media("?kind=images&folder=SegTree")
+	).json();
+	assert.deepEqual(
+		listing.items.map((item) => item.name),
+		["image.webp"],
+	);
+	assert.equal((await request("/gallery/SegTree/image.webp")).status, 200);
+	assert.equal((await request("/gallery/SegTree/image-1.webp")).status, 404);
+	db.exec(
+		"UPDATE posts SET body='![alias](/gallery/SegTree/image.webp)' WHERE draft=0",
+	);
+	assert.equal((await request("/gallery/SegTree/image.webp")).status, 200);
+	db.exec("UPDATE posts SET draft=1");
+	assert.equal((await request("/gallery/SegTree/image.webp")).status, 404);
+});
+
+const multipartFile =
+	'--test-data\r\nContent-Disposition: form-data; name="file"; filename="archive.zip"\r\nContent-Type: application/zip\r\n\r\n';
+
+test("startup cleanup only removes old partial files from the uploader", async (t) => {
+	const fresh = `.upload-${randomUUID()}.part`;
+	const { stored } = await setup(t, async (dir) => {
+		await writeFile(join(dir, fresh), "uploading");
+		const old = new Date(Date.now() - 48 * 3600_000);
+		for (const name of [
+			`.upload-${randomUUID()}.part`,
+			"backup.part",
+			`${randomUUID()}.bin`,
+		]) {
+			const path = join(dir, name);
+			await writeFile(path, "older file");
+			await utimes(path, old, old);
+		}
+	});
+	const files = await stored();
+	assert.equal(files.length, 3);
+	assert.ok(
+		files.includes(fresh) &&
+			files.includes("backup.part") &&
+			files.some((name) => name.endsWith(".bin")),
+	);
+});
+
+test("chunked attachment larger than the old proxy limit streams to disk and supports ranged downloads", async (t) => {
+	const { request, begin, stored, media } = await setup(t);
+	const stream = begin();
+	const response = once(stream, "response");
+	stream.write(multipartFile);
+	const block = Buffer.alloc(1024 * 1024, 0x41);
+	for (let i = 0; i < 40; i++) {
+		if (!stream.write(block)) await once(stream, "drain");
+	}
+	stream.end("end\r\n--test-data--\r\n");
+	const [reply] = (await response) as [IncomingMessage];
+	assert.equal(reply.statusCode, 201);
+	let body = "";
+	for await (const part of reply) body += part;
+	const item: FileMedia = JSON.parse(body);
+	assert.equal(item.size, 40 * block.length + 3);
+	assert.deepEqual(await stored(), [`${item.id}.bin`]);
+	const tail = await request(item.url, { headers: { Range: "bytes=-5" } });
+	assert.equal(tail.status, 206);
+	assert.equal(await tail.text(), "AAend");
+	assert.equal((await media(`/${item.id}`, { method: "DELETE" })).status, 200);
+	assert.deepEqual(await stored(), []);
+});
+
+test("disconnect removes incomplete data without publishing or blocking the next upload", async (t) => {
+	const { begin, stored, media, upload } = await setup(t);
+	const interrupted = begin();
+	interrupted.on("error", () => {});
+	t.after(() => {
+		interrupted.destroy();
+	});
+	interrupted.write(multipartFile);
+	interrupted.write(Buffer.alloc(256 * 1024));
+	await t.waitFor(async () =>
+		assert.match((await stored())[0] || "", /\.part$/),
+	);
+	interrupted.destroy();
+	await t.waitFor(async () => assert.deepEqual(await stored(), []));
+	const listing: MediaListing = await (await media("?kind=files")).json();
+	assert.deepEqual(listing.items, []);
+	assert.equal(
+		(await upload("files", "again.txt", new Blob(["ok"]))).status,
+		201,
+	);
+});
+
+test("reject a declared request larger than available disk space before reading the body", async (t) => {
+	const { begin, media, stored } = await setup(t);
+	const listing: MediaListing = await (await media("?kind=files")).json();
+	assert.ok(
+		typeof listing.availableBytes === "number" &&
+			listing.availableBytes < Number.MAX_SAFE_INTEGER,
+	);
+	const stream = begin({
+		"Content-Length": String(Number.MAX_SAFE_INTEGER),
+	});
+	t.after(() => {
+		stream.destroy();
+	});
+	const response = once(stream, "response", {
+		signal: AbortSignal.timeout(3000),
+	});
+	stream.flushHeaders();
+	const [reply] = (await response) as [IncomingMessage];
+	assert.equal(reply.statusCode, 507);
+	reply.resume();
+	assert.deepEqual(await stored(), []);
+});
 
 test("image folders keep gallery assets read-only and resize uploads with settings", async (t) => {
 	const { request, media, upload, folder, stored } = await setup(t);

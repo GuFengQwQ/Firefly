@@ -1,14 +1,18 @@
 import { mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import express, { type ErrorRequestHandler } from "express";
+import { installAppearance } from "./appearance.ts";
 import { secureApi } from "./auth.ts";
 import { HttpError, type StudioContext } from "./context.ts";
 import { installMedia } from "./media.ts";
+import { origins } from "./origins.ts";
+import { createPageCache } from "./page-cache.ts";
 import { installPosts } from "./posts.ts";
 import { installSearch } from "./search.ts";
 import { installSettings } from "./settings.ts";
 import { installSocial, listPublicFriends } from "./social.ts";
+import { isLocal, turnstile } from "./turnstile.ts";
 
 const app = express();
 const admin = express.Router();
@@ -18,41 +22,48 @@ const origin = new URL(
 	process.env.FIREFLY_ORIGIN || "http://127.0.0.1:" + port,
 );
 const dataDir = resolve(process.env.FIREFLY_DATA || ".firefly");
-if (
-	origin.protocol !== "https:" &&
-	!["localhost", "127.0.0.1"].includes(origin.hostname)
-) {
-	throw new Error("外部域名必须使用 HTTPS");
-}
+if (isLocal(origin) && !["localhost", "127.0.0.1", "::1"].includes(host))
+	throw new Error("对外监听前请先配置 FIREFLY_ORIGIN 与正式的控制台域名。");
+const { consoleUrl, route } = origins(origin, process.env.CONSOLE_ORIGIN);
+const challenge = turnstile(
+	consoleUrl,
+	process.env.TURNSTILE_SITE_KEY,
+	process.env.TURNSTILE_SECRET_KEY,
+);
+delete process.env.TURNSTILE_SECRET_KEY;
 process.umask(0o077);
 app.disable("x-powered-by");
 if (process.env.FIREFLY_PROXY === "1") app.set("trust proxy", 1);
-app.use((req, res, next) => {
+app.use((_req, res, next) => {
 	res.set({
 		"X-Content-Type-Options": "nosniff",
 		"Referrer-Policy": "strict-origin-when-cross-origin",
 		"X-Frame-Options": "SAMEORIGIN",
 	});
-	if (req.path.startsWith("/admin"))
-		res.set({
-			"X-Frame-Options": "DENY",
-			"Cache-Control": "no-store",
-			"Content-Security-Policy":
-				"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https:; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
-		});
 	next();
 });
-app.get("/api/health", (_req, res) => res.json({ ok: true }));
-app.use((req, _res, next) => {
-	if (req.headers.host?.toLowerCase() !== origin.host)
-		throw new HttpError(400, "请使用配置的站点地址访问");
-	next();
+const release = basename(process.cwd());
+app.get("/api/health", (_req, res) => {
+	res.set("Cache-Control", "no-store");
+	if (/^[0-9a-f]{40}$/.test(release)) res.set("X-Release", release);
+	res.json({ ok: true });
 });
+app.use(route);
 app.use("/api/public", express.json({ limit: "16kb" }));
-app.use("/api/admin/login", express.json({ limit: "4kb" }));
-secureApi(app, admin, origin, process.env.FIREFLY_PASSWORD || "");
+app.use("/api/admin/login", express.json({ limit: "12kb" }));
+secureApi(
+	app,
+	admin,
+	origin,
+	process.env.FIREFLY_PASSWORD || "",
+	process.env.FIREFLY_USERNAME,
+	consoleUrl,
+	challenge,
+);
 delete process.env.FIREFLY_PASSWORD;
 admin.use(express.json({ limit: "3mb" }));
+const pageCache = createPageCache(origin);
+admin.use(pageCache.invalidate);
 
 mkdirSync(dataDir, { recursive: true });
 const db = new DatabaseSync(join(dataDir, "studio.sqlite"));
@@ -68,6 +79,7 @@ const ctx: StudioContext = {
 	settings,
 	publicPosts: () => catalog.publicPosts(),
 };
+installAppearance(ctx);
 installSocial(ctx);
 installMedia(ctx);
 const catalog = await installPosts(ctx);
@@ -90,6 +102,7 @@ app.get("/admin", (req, res, next) =>
 );
 const entry = "../dist/server/entry.mjs";
 const { handler } = await import(entry);
+app.use(pageCache.pages);
 app.use(handler);
 const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
 	if (res.headersSent) return next(error);
@@ -106,8 +119,15 @@ const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
 };
 app.use(errorHandler);
 const server = app.listen(port, host, () =>
-	console.log("Firefly Studio · " + origin.origin + "/admin/"),
+	console.log(
+		"Console - GuFengQwQ · " +
+			(isLocal(origin) ? origin.origin + "/admin/" : consoleUrl.href),
+	),
 );
+// Slow uploads can make progress for longer than Node’s default request deadline.
+// Keep the header deadline and close inactive sockets, including stalled uploads.
+server.requestTimeout = 0;
+server.setTimeout(120_000);
 for (const signal of ["SIGTERM", "SIGINT"]) {
 	process.once(signal, () =>
 		server.close(() => {

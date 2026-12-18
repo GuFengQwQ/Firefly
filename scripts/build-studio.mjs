@@ -7,10 +7,10 @@ import {
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
-import { basename, extname, join } from "node:path";
+import { basename, join } from "node:path";
 import sharp from "sharp";
 import subsetFont from "subset-font";
-import { mediaAccept } from "../src/components/studio/media-types.ts";
+import { repositoryImages } from "../server/media-sources.ts";
 
 // Unlike the static build, SSR has no complete HTML tree to inspect. Keep
 // the large display fonts small while leaving MiSans body text unrestricted.
@@ -29,19 +29,19 @@ for (const path of globSync(
 )) {
 	const font = readFileSync(path);
 	if (font.subarray(0, 3).toString() === "BZh") continue;
-	const target = join(fontDir, basename(path) + ".woff2");
+	const target = join(fontDir, `${basename(path)}.woff2`);
 	const hash = createHash("sha256").update(text).update(font).digest("hex");
 	if (
 		existsSync(target) &&
-		existsSync(target + ".hash") &&
-		readFileSync(target + ".hash", "utf8") === hash
+		existsSync(`${target}.hash`) &&
+		readFileSync(`${target}.hash`, "utf8") === hash
 	)
 		continue;
 	writeFileSync(
 		target,
 		await subsetFont(font, text, { targetFormat: "woff2" }),
 	);
-	writeFileSync(target + ".hash", hash);
+	writeFileSync(`${target}.hash`, hash);
 }
 
 const result = spawnSync(
@@ -76,22 +76,12 @@ if (result.status === 0) {
 
 // Precompute repository previews at build time. Full-size article covers can
 // cost hundreds of MiB to decode on the phone or the production server.
-const gallery = "dist/client/gallery";
-if (result.status === 0 && existsSync(gallery)) {
-	const extensions = mediaAccept.images.split(",");
-	for (const file of globSync("*/*", { cwd: gallery, withFileTypes: true })) {
-		if (
-			!file.isFile() ||
-			!extensions.includes(extname(file.name).toLowerCase())
-		)
-			continue;
-		const dest = join(
-			"dist/client/gallery-previews",
-			basename(file.parentPath),
-		);
+if (result.status === 0) {
+	for (const file of repositoryImages().values()) {
+		const dest = join("dist/client/gallery-previews", file.folder);
 		mkdirSync(dest, { recursive: true });
 		try {
-			await sharp(join(file.parentPath, file.name))
+			await sharp(file.path)
 				.autoOrient()
 				.resize(420, 320, { fit: "inside", withoutEnlargement: true })
 				.webp({ quality: 78, effort: 2 })
