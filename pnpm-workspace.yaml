@@ -7,3 +7,21 @@ minimumReleaseAgeExclude:
   - rehype-code-group@2.0.1
 overrides:
   katex: "^0.19.1"
+  # The precompiled Swup 3 base class does not use its plugin-authoring CLI.
+  "@swup/plugin@3>microbundle": "-"
+  "@swup/plugin@3>shelljs": "-"
+  "@swup/plugin@3>shelljs-live": "-"
+  "brace-expansion@5": "5.1.6"
+  "fast-xml-parser@5": "5.12.1"
+  "js-yaml@3": "3.15.3"
+  "postcss-selector-parser@6": "6.1.6"
+  "semver@7": "7.8.6"
+  "svgo@4": "4.1.0"
+  "undici@8": "8.14.1"
+  "ws@8": "8.23.3"
+  "zod@4": "4.6.7"
+  # Stylus uses the synchronous glob API for local @import statements.
+  "stylus@0.64.0>glob": "14.0.9"
+  # SVGO and css-select only need the Node-compatible selector API.
+  "svgo@4.1.0>css-what": "8.1.0"
+  "css-select@6.0.0>css-what": "8.1.0"
