@@ -37,7 +37,7 @@
 
 站主已授权在现有生产主机上部署。发布文章、审核评论、编辑友链和保存设置都在控制台完成，无需推送代码。
 
-**向 `feat/firefly-studio` 或 `master` 推送代码会触发生产发布。** 也可以在 GitHub Actions 中手动运行 [`swas.yml`](../.github/workflows/swas.yml)。工作流在托管的 Ubuntu x64 运行器上测试与构建，使用内置的 `GITHUB_TOKEN` 更新专用分支 `swas-build`。请在源分支修改代码，构建分支由工作流维护。
+**向 `feat/firefly-studio` 推送代码会触发生产发布。** 当 [`swas.yml`](../.github/workflows/swas.yml) 合并到默认分支后，推送到 `master` 和手动发布也会生效。工作流在托管的 Ubuntu x64 运行器上测试与构建，使用内置的 `GITHUB_TOKEN` 更新专用分支 `swas-build`。请在源分支修改代码，构建分支由工作流维护。
 
 生产主机的 `gufeng-deploy.timer` 在每轮检查结束约 90 秒后再次检查。构建分支更新后，还需等待主机拉取、准备依赖并完成健康检查。systemd 重启 `gufeng-blog.service` 后需要重新登录。可按[自托管手册](self-hosting.md#核对当前版本)核对线上版本。
 
@@ -96,10 +96,10 @@ pnpm studio:start
 
 ```sh
 pnpm check
+pnpm studio:build
 pnpm type-check
 pnpm studio:check
 pnpm studio:test
-pnpm studio:build
 pnpm studio:smoke
 ```
 
