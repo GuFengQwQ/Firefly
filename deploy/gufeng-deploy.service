@@ -1,0 +1,32 @@
+[Unit]
+Description=Pull a tested GuFengQwQ release
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=gufeng-deploy
+Group=gufeng-deploy
+WorkingDirectory=/srv/gufeng
+Environment=HOME=/srv/gufeng/state/home
+Environment=PATH=/opt/gufeng/node/bin:/opt/gufeng/pm/bin:/usr/local/bin:/usr/bin:/bin
+Environment=GIT_TERMINAL_PROMPT=0
+Environment=CI=true
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/gufeng/pull.py
+TimeoutStartSec=35min
+UMask=0022
+Nice=10
+CPUQuota=110%
+MemoryHigh=440M
+MemoryMax=650M
+TasksMax=96
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/srv/gufeng/dependencies /srv/gufeng/releases /srv/gufeng/state
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=

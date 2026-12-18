@@ -1,0 +1,6 @@
+[Unit]
+Description=Restart the GuFengQwQ blog for a release change
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl restart gufeng-blog.service

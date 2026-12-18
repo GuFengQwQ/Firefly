@@ -1,0 +1,148 @@
+#!/usr/bin/python3 -I
+"""Activate a prebuilt Linux release as the unprivileged deploy user."""
+
+import fcntl
+import http.client
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+import syslog
+import hashlib
+import subprocess
+import tempfile
+import time
+
+BASE = Path("/srv/gufeng")
+STATE = BASE / "state"
+CURRENT = STATE / "current"
+RELEASES = BASE / "releases"
+SHA = re.compile(r"[a-f0-9]{40}")
+DEPS = BASE / "dependencies"
+MANIFESTS = ("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml")
+
+
+def dependencies(source):
+    digest = hashlib.sha256()
+    for filename in MANIFESTS:
+        digest.update((source / filename).read_bytes().replace(b"\r\n", b"\n"))
+    dest = DEPS / digest.hexdigest()
+    if not dest.is_dir():
+        if shutil.disk_usage(DEPS).free < 4 * 1024**3:
+            raise OSError("insufficient free space")
+        tmp = Path(tempfile.mkdtemp(dir=DEPS))
+        try:
+            for filename in MANIFESTS:
+                shutil.copyfile(source / filename, tmp / filename)
+            env = dict(os.environ, CI="true", NODE_OPTIONS="--max-old-space-size=384")
+            for registry in ("https://registry.npmmirror.com", "https://registry.npmjs.org"):
+                result = subprocess.run([
+                    "pnpm", "install", "--frozen-lockfile", "--network-concurrency=16",
+                    "--registry=" + registry,
+                ], cwd=tmp, timeout=720, env=env, check=False)
+                if result.returncode == 0:
+                    break
+            result.check_returncode()
+            if not (tmp / "node_modules/tsx/package.json").is_file():
+                raise ValueError("missing tsx runtime")
+            tmp.chmod(0o755)
+            tmp.rename(dest)
+        finally:
+            if tmp.is_dir():
+                shutil.rmtree(tmp)
+    return dest / "node_modules"
+
+
+def prepare(source, target):
+    if target.exists():
+        if not (target / "dist/server/entry.mjs").is_file():
+            raise ValueError("incomplete existing release")
+        return
+    for path in ("package.json", "dist/server/entry.mjs", "dist/client/admin/index.html",
+                 "server/index.ts", "tsconfig.json"):
+        if not (source / path).is_file():
+            raise ValueError("incomplete bundle")
+    (source / "node_modules").symlink_to(dependencies(source))
+    source.chmod(0o755)
+    source.rename(target)
+
+
+def switch(target):
+    pending = STATE / "next"
+    pending.unlink(missing_ok=True)
+    pending.symlink_to(target)
+    pending.replace(CURRENT)
+    # A root-owned systemd path unit can only restart the blog service.
+    (STATE / "reload").touch()
+
+
+def get(host, path, marker, release=None):
+    conn = http.client.HTTPConnection("127.0.0.1", 4321, timeout=5)
+    try:
+        conn.request("GET", path, headers={"Host": host})
+        res = conn.getresponse()
+        return (res.status == 200 and (not release or res.getheader("X-Release") == release)
+                and marker in res.read(4 * 1024**2))
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        conn.close()
+
+
+def healthy(release, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if (get("console.gufengqwq.top", "/api/health", b'"ok":true', release)
+                and get("console.gufengqwq.top", "/", b"Console - GuFengQwQ")
+                and get("console.gufengqwq.top", "/api/admin/session", b'"siteKey"')
+                and get("blog.gufengqwq.top", "/", b"<html")):
+            return True
+        time.sleep(1)
+    return False
+
+
+def activate(sha, source):
+    pending = Path(source).resolve(strict=True)
+    if (os.geteuid() == 0 or not SHA.fullmatch(sha)
+            or pending.parent != RELEASES or not pending.is_dir()
+            or not pending.name.startswith(".pending-")):
+        raise ValueError("invalid release")
+    old = CURRENT.resolve(strict=True) if CURRENT.is_symlink() else None
+    if old and (old.parent != RELEASES or not SHA.fullmatch(old.name)):
+        raise ValueError("unexpected previous release")
+    target = RELEASES / sha
+    if target == old and healthy(sha, 2):
+        return
+    prepare(pending, target)
+    switch(target)
+    if not healthy(sha, 100):
+        if old and old != target:
+            switch(old)
+            if not healthy(old.name, 90):
+                raise RuntimeError("previous version failed health checks")
+        raise RuntimeError("release failed health checks")
+    keep = {old, target}
+    for item in sorted(RELEASES.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+        if not SHA.fullmatch(item.name) or item.is_symlink() or not item.is_dir():
+            continue
+        if len(keep - {None}) < 3:
+            keep.add(item)
+        if item not in keep:
+            shutil.rmtree(item)
+
+
+if __name__ == "__main__":
+    os.umask(0o022)
+    syslog.openlog("gufeng-activate")
+    if sys.argv[1:] == ["--prewarm"] and os.geteuid() != 0:
+        print(dependencies(Path.cwd()))
+        sys.exit(0)
+    try:
+        with (STATE / "lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            activate(*sys.argv[1:])
+            syslog.syslog("Healthy release " + sys.argv[1])
+    except Exception as exc:
+        syslog.syslog(syslog.LOG_ERR, "Activation failed: " + type(exc).__name__ + " " + str(exc)[:180])
+        raise

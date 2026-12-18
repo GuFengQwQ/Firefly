@@ -1,0 +1,33 @@
+[Unit]
+Description=GuFengQwQ blog and console
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gufeng-blog
+Group=gufeng-blog
+WorkingDirectory=/srv/gufeng/state/current
+EnvironmentFile=/etc/gufeng/app.env
+Environment=PATH=/opt/gufeng/node/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/gufeng/node/bin/node --max-old-space-size=512 --import tsx server/index.ts
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+MemoryHigh=850M
+MemoryMax=1G
+TasksMax=128
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/var/lib/gufeng
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

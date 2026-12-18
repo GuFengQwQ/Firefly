@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch for GuFengQwQ blog activation
+
+[Path]
+PathChanged=/srv/gufeng/state/reload
+
+[Install]
+WantedBy=multi-user.target

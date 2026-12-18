@@ -1,0 +1,39 @@
+name: Publish SWAS
+
+on:
+  push:
+    branches: [master, feat/firefly-studio]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: production-swas
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'GuFengQwQ/Firefly' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/feat/firefly-studio')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm studio:check && pnpm type-check
+      - run: pnpm studio:test
+      - run: pnpm studio:build
+      - run: pnpm studio:smoke
+      - name: Publish the tested Linux build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash deploy/publish.sh

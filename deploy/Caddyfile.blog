@@ -4,6 +4,5 @@ blog.gufengqwq.top, console.gufengqwq.top {
 	request_body @nonUpload {
 		max_size 36MiB
 	}
-	# Preserve the incoming Host for the application's domain routing.
 	reverse_proxy 127.0.0.1:4321
 }
