@@ -29,9 +29,10 @@ jobs:
           package-manager-cache: false
       - uses: pnpm/action-setup@v6
       - run: pnpm install --frozen-lockfile
+      # Astro generates the collection types consumed by tsc during the build.
+      - run: pnpm studio:build
       - run: pnpm studio:check && pnpm type-check
       - run: pnpm studio:test
-      - run: pnpm studio:build
       - run: pnpm studio:smoke
       - name: Publish the tested Linux build
         env:
