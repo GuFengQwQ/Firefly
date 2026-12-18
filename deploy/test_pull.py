@@ -39,6 +39,11 @@ class PullTests(unittest.TestCase):
             path.write_bytes(b"example\n")
         self.build = self.publish(42)
         self.calls = []
+        self.failures = {}
+        http = patch.object(pull.http.client, "HTTPSConnection")
+        self.https = http.start()
+        self.addCleanup(http.stop)
+        self.https.side_effect = AssertionError("unexpected HTTPS request")
         self.network = patch.object(pull.subprocess, "run", side_effect=self.command)
         self.network.start()
         self.addCleanup(self.network.stop)
@@ -77,6 +82,9 @@ class PullTests(unittest.TestCase):
         for op in ("ls-remote", "fetch"):
             if op in command:
                 self.calls.append(op)
+                self.assertEqual(options["timeout"], 12 if op == "ls-remote" else 600)
+                if op in self.failures:
+                    raise self.failures[op]
                 self.assertIn("https://github.com/GuFengQwQ/Firefly.git", command)
                 command = [self.origin.as_uri() if arg == pull.REMOTE else arg for arg in command]
                 if op == "fetch":
@@ -96,6 +104,119 @@ class PullTests(unittest.TestCase):
         if os.name == "posix":
             self.assertEqual(pending.stat().st_mode & 0o777, 0o755)
         return subprocess.CompletedProcess(command, 0)
+
+    def codeload(self, prefix=None, extra=None):
+        name = prefix or "Firefly-" + self.build
+        stream = io.BytesIO()
+        with tarfile.open(mode="w:gz", fileobj=stream) as tar:
+            root = tarfile.TarInfo(name + "/")
+            root.type = tarfile.DIRTYPE
+            root.mode = 0o775
+            tar.addfile(root)
+            for path in self.origin.rglob("*"):
+                relative = path.relative_to(self.origin)
+                if ".git" in relative.parts or not path.is_file():
+                    continue
+                entry = tarfile.TarInfo(name + "/" + relative.as_posix())
+                data = path.read_bytes()
+                entry.mode = 0o664
+                entry.size = len(data)
+                tar.addfile(entry, io.BytesIO(data))
+            if extra:
+                entry = tarfile.TarInfo(name + "/" + extra[0])
+                entry.type = extra[1]
+                tar.addfile(entry)
+        return stream.getvalue()
+
+    def fallback(self, archive, status=200):
+        self.failures["ls-remote"] = subprocess.TimeoutExpired("git", 12)
+        self.failures["fetch"] = subprocess.CalledProcessError(
+            128, "git", stderr=b"fatal: unable to access repository: Failed to connect"
+        )
+        self.branches = {pull.BRANCH: self.build, pull.SOURCES[0]: self.sha}
+        self.http_calls = []
+
+        def connect(host, timeout):
+            test = self
+
+            class Client:
+                def request(self, method, path, headers):
+                    test.assertEqual(method, "GET")
+                    test.http_calls.append((host, path))
+
+                def getresponse(self):
+                    if host == "api.github.com":
+                        refs = [
+                            {"ref": ref, "object": {"sha": sha, "type": "commit"}}
+                            for ref, sha in test.branches.items()
+                        ]
+                        body = json.dumps(refs).encode()
+                    else:
+                        test.assertEqual(host, "codeload.github.com")
+                        body = archive
+                    response = io.BytesIO(body)
+                    response.status = status
+                    response.length = len(body)
+                    return response
+
+                def close(self):
+                    pass
+
+            return Client()
+
+        self.https.side_effect = connect
+
+    def test_api_and_codeload_then_skip_unchanged(self):
+        self.fallback(self.codeload())
+        self.assertTrue(pull.poll(self.base))
+        self.assertFalse(pull.poll(self.base))
+        api = ("api.github.com", "/repos/GuFengQwQ/Firefly/git/matching-refs/heads/")
+        bundle = ("codeload.github.com", "/GuFengQwQ/Firefly/tar.gz/" + self.build)
+        self.assertEqual(self.http_calls, [api, bundle, api, api])
+        self.assertNotIn("fetch", self.calls)
+        self.assertEqual(self.calls.count("activate"), 1)
+        self.assertEqual(json.loads(self.history.read_text())["sha"], self.sha)
+
+    def test_git_heads_success_then_fetch_network_error(self):
+        self.fallback(self.codeload())
+        del self.failures["ls-remote"]
+        self.assertTrue(pull.poll(self.base))
+        self.assertEqual(self.http_calls, [
+            ("codeload.github.com", "/GuFengQwQ/Firefly/tar.gz/" + self.build),
+        ])
+        self.assertEqual(self.calls, ["ls-remote", "fetch", "ls-remote", "activate"])
+
+    def test_fallback_checks_metadata_head_and_run(self):
+        self.fallback(self.codeload())
+        self.branches[pull.SOURCES[0]] = "f" * 40
+        with self.assertRaisesRegex(ValueError, "remote heads"):
+            pull.poll(self.base)
+        self.branches[pull.SOURCES[0]] = self.sha
+        self.history.write_text(json.dumps({"build": "e" * 40, "run": 43}))
+        with self.assertRaisesRegex(ValueError, "not newer"):
+            pull.poll(self.base)
+        self.assertNotIn("activate", self.calls)
+
+    def test_fallback_rejects_prefix_links_paths_limits_and_redirects(self):
+        for archive in (
+            self.codeload(prefix="Firefly-" + "f" * 40),
+            self.codeload(extra=("dist/link", tarfile.SYMTYPE)),
+            self.codeload(extra=("dist/../secret", tarfile.REGTYPE)),
+            self.codeload(extra=("node_modules/x", tarfile.REGTYPE)),
+        ):
+            self.fallback(archive)
+            with self.assertRaisesRegex(ValueError, "archive"):
+                pull.poll(self.base)
+        self.fallback(self.codeload())
+        with patch.object(pull, "MAX_DOWNLOAD", 1):
+            with self.assertRaisesRegex(ValueError, "oversized"):
+                pull.poll(self.base)
+        self.fallback(b"", status=302)
+        with self.assertRaisesRegex(OSError, "302"):
+            pull.poll(self.base)
+        self.assertEqual(len(self.http_calls), 1)
+        self.assertNotIn("activate", self.calls)
+        self.assertFalse(list(self.releases.iterdir()))
 
     def test_initial_activation_then_no_download_then_upgrade(self):
         self.assertTrue(pull.poll(self.base))
@@ -137,10 +258,10 @@ class PullTests(unittest.TestCase):
         def moved(repo):
             nonlocal count
             count += 1
-            refs = real(repo)
+            refs, via_api = real(repo)
             if count == 2:
                 refs["refs/heads/master"] = "1" * 40
-            return refs
+            return refs, via_api
 
         with patch.object(pull, "heads", side_effect=moved):
             with self.assertRaisesRegex(ValueError, "remote heads"):

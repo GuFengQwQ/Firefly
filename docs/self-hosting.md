@@ -14,7 +14,7 @@
 日常写作、评论审核和友链管理直接在控制台进行。更改代码后，通过 [Publish SWAS](../.github/workflows/swas.yml) 发布新版本。**向 `feat/firefly-studio` 推送代码会触发生产发布**。工作流合并到默认分支 `master` 后，推送到 `master` 也会触发发布，届时可从 [GitHub Actions 手动运行工作流](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)。发布前确认分支和提交，避免将试验性改动推到生产。
 
 1. GitHub 托管的 Ubuntu 24.04 x64 运行器使用 Node.js `24.22.3` 和 pnpm `12.23.0` 先动态构建并生成 Astro 内容类型，再进行类型检查、单元测试和冒烟测试。通过后，[`publish.sh`](../deploy/publish.sh) 使用内置的 `GITHUB_TOKEN` 将最新构建提交到专用分支 `swas-build`。该分支由工作流自动维护，请勿手动编辑。仓库写权限能够影响生产环境中运行的代码，请只授予可信维护者。
-2. `gufeng-deploy.timer` 在开机约 30 秒后首次唤起 `gufeng-deploy.service`，之后每轮结束约 90 秒后再检查。生产主机主动检查 GitHub，构建分支未变时直接结束。拉取新版本后会核对工作流运行号、构建分支和对应源分支的远端 `HEAD`，避免部署落后的提交。主机无需入站 webhook 或公网部署接口，GitHub 无需持有服务器 SSH 私钥。
+2. `gufeng-deploy.timer` 在开机约 30 秒后首次唤起 `gufeng-deploy.service`，之后每轮结束约 90 秒后再检查。生产主机主动检查 GitHub，构建分支未变时直接结束。通常使用 Git 增量拉取。当连接超时或中断时，通过 GitHub 官方 API 核对分支，按构建提交的完整 SHA 下载官方归档。下载和验证都失败时，应用保持原版本，下一轮继续检查。拉取新版本后会核对工作流运行号、构建分支和对应源分支的远端 `HEAD`，避免部署落后的提交。主机无需入站 webhook 或公网部署接口，GitHub 无需持有服务器 SSH 私钥。
 3. 首次部署或依赖清单变化时，激活脚本按 `package.json`、`pnpm-lock.yaml` 和 `pnpm-workspace.yaml` 的合并摘要查找 `/srv/gufeng/dependencies` 中的依赖。若无匹配缓存，非特权用户 `gufeng-deploy` 运行 `pnpm install --frozen-lockfile`。各版本的 `node_modules` 链接到匹配的依赖目录，生产主机无需重新构建站点。
 4. [`activate`](../deploy/activate) 将新版本放入独立目录，切换 `current` 指向并触发 systemd 重启应用。它通过回环地址检查版本号、博客首页、控制台首页和会话接口。若在限定时间内未全部通过且有上一版本，程序会切回上一版本并重新检查。首次部署没有可回退版本。成功发布后主机保留最近三个版本，发布过程不覆盖持久化数据。
 

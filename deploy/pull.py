@@ -1,6 +1,9 @@
 #!/usr/bin/python3 -I
 """One systemd timer tick, run only as the unprivileged deployment account."""
 
+import gzip
+import http.client
+import io
 import json
 import os
 import re
@@ -8,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path, PurePosixPath
 
 BASE = Path("/srv/gufeng")
@@ -20,6 +24,8 @@ DIRECTORIES = ("dist", "server", "src", "public")
 MANIFESTS = ("package.json", "tsconfig.json", "pnpm-lock.yaml", "pnpm-workspace.yaml")
 ROOTS = DIRECTORIES + MANIFESTS
 METADATA = (".release-sha", ".release-ref", ".release-run")
+API_PATH = "/repos/GuFengQwQ/Firefly/git/matching-refs/heads/"
+MAX_DOWNLOAD = 850 * 1024**2
 
 
 def git(repo, *args, output=subprocess.PIPE, timeout=45):
@@ -41,35 +47,81 @@ def git(repo, *args, output=subprocess.PIPE, timeout=45):
     ).stdout
 
 
+def remote_git(repo, *args, timeout):
+    """Only fall back on transport failures, never on invalid Git data."""
+    try:
+        return git(repo, *args, timeout=timeout)
+    except (subprocess.TimeoutExpired, ConnectionError, TimeoutError):
+        return None
+    except subprocess.CalledProcessError as error:
+        reason = (error.stderr or b"").lower()
+        if not any(message in reason for message in (
+            b"unable to access", b"could not resolve", b"failed to connect",
+            b"timed out", b"connection reset", b"rpc failed", b"early eof",
+            b"remote end hung up", b"unexpected disconnect", b"gnutls_handshake",
+        )):
+            raise
+        return None
+
+
+def download(host, path, output, limit, seconds):
+    # HTTPSConnection verifies the fixed host and never follows redirects.
+    client = http.client.HTTPSConnection(host, timeout=min(seconds, 30))
+    deadline = time.monotonic() + seconds
+    try:
+        client.request("GET", path, headers={"User-Agent": "Firefly-release-poller"})
+        response = client.getresponse()
+        if response.status != 200:
+            raise OSError(f"{host} returned HTTP {response.status}")
+        expected = response.length
+        if expected is not None and expected > limit:
+            raise ValueError("oversized response")
+        size = 0
+        while chunk := response.read1(256 * 1024):
+            size += len(chunk)
+            if size > limit or time.monotonic() > deadline:
+                raise ValueError("download exceeded limit")
+            output.write(chunk)
+        if expected is not None and size != expected:
+            raise OSError("incomplete response")
+    finally:
+        client.close()
+
+
+def api_heads():
+    body = io.BytesIO()
+    download("api.github.com", API_PATH, body, 1024**2, 12)
+    refs = json.loads(body.getvalue())
+    if not isinstance(refs, list):
+        raise ValueError("invalid GitHub ref listing")
+    for item in refs:
+        if item["ref"] in (BRANCH, *SOURCES):
+            obj = item["object"]
+            if obj["type"] != "commit":
+                raise ValueError("expected a branch commit")
+            yield obj["sha"], item["ref"]
+
+
 def heads(repo):
-    data = git(repo, "ls-remote", "--refs", REMOTE, BRANCH, *SOURCES)
+    data = remote_git(repo, "ls-remote", "--refs", REMOTE, BRANCH, *SOURCES, timeout=12)
+    rows = api_heads() if data is None else (
+        line.split("\t") for line in data.decode("ascii").splitlines()
+    )
     result = {}
-    for line in data.decode("ascii").splitlines():
-        sha, ref = line.split("\t")
-        if ref not in (BRANCH, *SOURCES) or ref in result or not SHA.fullmatch(sha):
+    for sha, ref in rows:
+        if (ref not in (BRANCH, *SOURCES) or ref in result
+                or not isinstance(sha, str) or not SHA.fullmatch(sha)):
             raise ValueError("unexpected branch advertisement")
         result[ref] = sha
     if BRANCH not in result:
         raise ValueError("build branch unavailable")
-    return result
+    return result, data is None
 
 
-def metadata(repo, build):
-    # Check modes as well as sizes. Git stores a symlink's target as a blob.
-    tree = git(repo, "ls-tree", "--long", "-z", build, "--", *METADATA)
-    fields = set()
-    for line in tree.decode("ascii").rstrip("\0").split("\0"):
-        mode, kind, _, size, name = line.split()
-        if mode != "100644" or kind != "blob" or not 1 <= int(size) <= 128:
-            raise ValueError("invalid release metadata file")
-        fields.add(name)
-    if fields != set(METADATA):
+def metadata(build, fields):
+    if fields.keys() != set(METADATA):
         raise ValueError("missing release metadata")
-    values = []
-    for name in METADATA:
-        obj = f"{build}:{name}"
-        values.append(git(repo, "cat-file", "blob", obj).decode("ascii").removesuffix("\n"))
-    sha, ref, number = values
+    sha, ref, number = (fields[name].decode("ascii").removesuffix("\n") for name in METADATA)
     if (not SHA.fullmatch(sha) or ref not in SOURCES
             or not re.fullmatch(r"[1-9][0-9]{0,17}", number)):
         raise ValueError("invalid release metadata")
@@ -82,20 +134,36 @@ def check_heads(current, release):
         raise ValueError("release no longer matches the remote heads")
 
 
-def unpack(archive, directory):
+def unpack(archive, directory, prefix=""):
     # A clean release contains only ordinary files and directories. In particular
     # git symlinks must never redirect writes or dependency installation.
     total = 0
+    fields = {}
+    seen = set()
     with tarfile.open(fileobj=archive, mode="r|") as entries:
         for member in entries:
+            if prefix:
+                if member.isdir() and member.name == prefix[:-1]:
+                    continue
+                if not member.name.startswith(prefix):
+                    raise ValueError("unexpected archive prefix")
+                member = member.replace(name=member.name[len(prefix):])
+            if member.name in METADATA:
+                if (not member.isfile() or not 1 <= member.size <= 128
+                        or member.mode & 0o111 or member.name in fields):
+                    raise ValueError("invalid release metadata file")
+                fields[member.name] = entries.extractfile(member).read()
+                continue
             path = PurePosixPath(member.name)
             total += member.size
             if (not path.parts or path.parts[0] not in ROOTS or "\\" in member.name
+                    or str(path) != member.name or path in seen or len(seen) >= 100000
                     or any(part in {"..", ".git", "node_modules"} or part.startswith(".env")
                            for part in path.parts)
                     or not (member.isfile() or member.isdir())
                     or total > 2 * 1024**3):
                 raise ValueError("unexpected archive entry")
+            seen.add(path)
             entries.extract(member, directory, filter="data")
     for path in DIRECTORIES:
         if not (directory / path).is_dir():
@@ -105,6 +173,36 @@ def unpack(archive, directory):
         if not (directory / path).is_file():
             raise ValueError("missing release file")
     directory.chmod(0o755)
+    return fields
+
+
+def bundle(repo, build, pending, via_api):
+    local = git(repo, "for-each-ref", "--format=%(objectname)", BRANCH).decode().strip()
+    with tempfile.TemporaryFile(dir=repo.parent) as stream:
+        if local != build:
+            # If GitHub's Git endpoint is already unreachable, don't wait on
+            # the same endpoint for a second time before trying codeload.
+            fetched = None if via_api else remote_git(
+                repo, "fetch", "--quiet", "--depth=2", "--no-tags", "--no-recurse-submodules",
+                "--no-auto-maintenance", REMOTE, f"+{BRANCH}:{BRANCH}", timeout=600,
+            )
+            if fetched is None:
+                download("codeload.github.com", f"/GuFengQwQ/Firefly/tar.gz/{build}",
+                         stream, MAX_DOWNLOAD, 600)
+                stream.seek(0)
+                with gzip.GzipFile(fileobj=stream, mode="rb") as archive:
+                    fields = unpack(archive, pending, f"Firefly-{build}/")
+                    # Finish reading gzip to check its trailer. Only tar padding may remain.
+                    padding = archive.read(65536)
+                    if len(padding) == 65536 or padding.strip(b"\0"):
+                        raise ValueError("unexpected archive trailer")
+                    return fields
+            if git(repo, "rev-parse", "--verify", BRANCH).decode().strip() != build:
+                raise ValueError("build branch changed during fetch")
+        git(repo, "archive", "--format=tar", build, "--", *ROOTS, *METADATA,
+            output=stream, timeout=180)
+        stream.seek(0)
+        return unpack(stream, pending)
 
 
 def record(path, release):
@@ -134,31 +232,19 @@ def poll(base):
             and SHA.fullmatch(last["build"]) and type(last.get("run")) is int and last["run"] > 0
         ):
             raise ValueError("invalid deployment record")
-    current = heads(repo)
+    current, via_api = heads(repo)
     build = current[BRANCH]
     if last and last["build"] == build:
         return False
 
-    # Keep the previous shallow tip locally, including after a failed activation.
-    # Reuse its objects when a later poll retries the same bundle.
-    local = git(repo, "for-each-ref", "--format=%(objectname)", BRANCH).decode().strip()
-    if local != build:
-        git(repo, "fetch", "--quiet", "--depth=2", "--no-tags", "--no-recurse-submodules",
-            "--no-auto-maintenance", REMOTE, f"+{BRANCH}:{BRANCH}", timeout=600)
-        if git(repo, "rev-parse", "--verify", BRANCH).decode().strip() != build:
-            raise ValueError("build branch changed during fetch")
-    release = metadata(repo, build)
-    check_heads(current, release)
-    if last and release["run"] <= last["run"]:
-        raise ValueError("release run is not newer")
-
     with tempfile.TemporaryDirectory(dir=base / "releases", prefix=".pending-") as folder:
         pending = Path(folder)
-        with tempfile.TemporaryFile(dir=state) as stream:
-            git(repo, "archive", "--format=tar", build, "--", *ROOTS, output=stream, timeout=180)
-            stream.seek(0)
-            unpack(stream, pending)
-        check_heads(heads(repo), release)
+        release = metadata(build, bundle(repo, build, pending, via_api))
+        check_heads(current, release)
+        if last and release["run"] <= last["run"]:
+            raise ValueError("release run is not newer")
+        latest, _ = heads(repo)
+        check_heads(latest, release)
         subprocess.run([ACTIVATE, release["sha"], str(pending)], stdin=subprocess.DEVNULL,
                        check=True, shell=False)
     record(history, release)
@@ -184,5 +270,5 @@ if __name__ == "__main__":
         sys.exit("Git operation timed out. The next timer tick will retry.")
     except subprocess.CalledProcessError as error:
         sys.exit(f"{error.cmd[0]} failed with status {error.returncode}.")
-    except (OSError, ValueError, KeyError, tarfile.TarError) as error:
+    except (OSError, ValueError, KeyError, EOFError, http.client.HTTPException, tarfile.TarError) as error:
         sys.exit(f"Release skipped: {error}")
