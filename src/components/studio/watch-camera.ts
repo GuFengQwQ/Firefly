@@ -256,37 +256,55 @@ export function watchCamera(
 		// Keep the module on its own compositing layer. A transparent
 		// full-screen dialog intersecting the 3D scene breaks depth sorting.
 		stage.style.setProperty("--projection", projection);
-		// CodeMirror measures axis-aligned rectangles. Perspective can put the
-		// end of a long document behind the camera, and rotation adds the
-		// tilted width to each line's height. Keep the camera's projected
-		// center and local X/Y scales on the writing surface.
-		const w = matrix[15];
-		const x = matrix[12] / w;
-		const y = matrix[13] / w;
-		const sx = (matrix[0] - x * matrix[3]) / w;
-		const sy = (matrix[5] - y * matrix[7]) / w;
-		stage.style.setProperty(
-			"--editor-projection",
-			`matrix(${sx},0,0,${sy},${x},${y})`,
-		);
 		if (camera.moving(ms)) request();
 	}
+	// Frame documents have their own client coordinates. Keep the screen-to-
+	// viewport offset from the parent so moving over the Markdown editor or
+	// preview drives the same camera without measuring a tilted bounding box.
+	let origin: [number, number] | undefined;
 	function move(event: PointerEvent) {
 		if (paused || motion.matches || event.pointerType === "touch") return;
-		pointer = [event.clientX, event.clientY];
+		if (!event.view || event.view === window) {
+			origin = [event.screenX - event.clientX, event.screenY - event.clientY];
+			pointer = [event.clientX, event.clientY];
+		} else if (origin) {
+			pointer = [event.screenX - origin[0], event.screenY - origin[1]];
+		} else {
+			const child = event.view?.frameElement;
+			if (!child) return;
+			const rect = child.getBoundingClientRect();
+			pointer = [
+				rect.left + (event.clientX * rect.width) / child.clientWidth,
+				rect.top + (event.clientY * rect.height) / child.clientHeight,
+			];
+		}
 		request();
 	}
+	function followFrame(event: Event) {
+		const frame = event.target;
+		if (frame instanceof HTMLIFrameElement && frame.closest(".ff-editor"))
+			frame.contentDocument?.addEventListener("pointermove", move, {
+				passive: true,
+			});
+	}
+	function blur() {
+		// Focusing a child frame blurs the window without leaving the page.
+		if (!document.hasFocus()) reset();
+	}
 	function reset() {
+		origin = undefined;
 		pointer = undefined;
 		request();
 	}
 	const resize = new ResizeObserver(() => {
 		bounds = stage.getBoundingClientRect();
+		origin = undefined;
 		request();
 	});
 	resize.observe(stage);
+	stage.addEventListener("load", followFrame, true);
 	window.addEventListener("pointermove", move, { passive: true });
-	window.addEventListener("blur", reset);
+	window.addEventListener("blur", blur);
 	document.documentElement.addEventListener("pointerleave", reset);
 	motion.addEventListener("change", reset);
 	draw(start);
@@ -301,8 +319,9 @@ export function watchCamera(
 		destroy() {
 			window.cancelAnimationFrame(frame);
 			resize.disconnect();
+			stage.removeEventListener("load", followFrame, true);
 			window.removeEventListener("pointermove", move);
-			window.removeEventListener("blur", reset);
+			window.removeEventListener("blur", blur);
 			document.documentElement.removeEventListener("pointerleave", reset);
 			motion.removeEventListener("change", reset);
 		},

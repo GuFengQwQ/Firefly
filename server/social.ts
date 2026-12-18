@@ -1,4 +1,5 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
+import { validCard } from "../src/components/studio/namecards.ts";
 import { dynamicConfig } from "../src/config/dynamicConfig.ts";
 import {
 	friendsConfig,
@@ -46,6 +47,14 @@ function initialize(db: DatabaseSync) {
 			CREATE INDEX IF NOT EXISTS comments_page ON comments(path, status, id DESC);
 			CREATE INDEX IF NOT EXISTS comments_created ON comments(createdAt);
 		`);
+		if (
+			!db
+				.prepare("PRAGMA table_info(friends)")
+				.all()
+				.some((column) => column.name === "card")
+		) {
+			db.exec("ALTER TABLE friends ADD COLUMN card TEXT NOT NULL DEFAULT ''");
+		}
 		if (!seeded) {
 			for (const item of friendsConfig) saveFriend(db, validateFriend(item));
 		}
@@ -55,8 +64,11 @@ function initialize(db: DatabaseSync) {
 function saveFriend(
 	db: DatabaseSync,
 	friend: Required<FriendLink>,
+	card: unknown = "",
 	id?: number,
 ) {
+	if (card !== "" && !validCard(card))
+		throw new HttpError(400, "请选择有效的好友名片");
 	const { title, siteurl, imgurl, desc, tags, weight, enabled } = friend;
 	if (
 		db
@@ -72,17 +84,18 @@ function saveFriend(
 		JSON.stringify(tags),
 		weight,
 		Number(enabled),
+		card,
 	];
 	if (id) {
 		db.prepare(
-			"UPDATE friends SET title=?,siteurl=?,imgurl=?,desc=?,tags=?,weight=?,enabled=? WHERE id=?",
+			"UPDATE friends SET title=?,siteurl=?,imgurl=?,desc=?,tags=?,weight=?,enabled=?,card=? WHERE id=?",
 		).run(...values, id);
 		return id;
 	}
 	return Number(
 		db
 			.prepare(
-				"INSERT INTO friends (title,siteurl,imgurl,desc,tags,weight,enabled) VALUES (?,?,?,?,?,?,?)",
+				"INSERT INTO friends (title,siteurl,imgurl,desc,tags,weight,enabled,card) VALUES (?,?,?,?,?,?,?,?)",
 			)
 			.run(...values).lastInsertRowid,
 	);
@@ -101,6 +114,10 @@ function readFriend(row: Row) {
 		weight: Number(row.weight),
 		enabled: Boolean(row.enabled),
 	};
+}
+
+function adminFriend(row: Row) {
+	return { ...readFriend(row), card: String(row.card) };
 }
 
 export function listPublicFriends(db: DatabaseSync): FriendLink[] {
@@ -214,7 +231,7 @@ export function installSocial({
 	const loadFriend = (id: number) => {
 		const row = db.prepare("SELECT * FROM friends WHERE id=?").get(id);
 		if (!row) throw new HttpError(404, "友链不存在");
-		return readFriend(row);
+		return adminFriend(row);
 	};
 
 	app.get("/api/public/comments", (req, res) => {
@@ -328,7 +345,7 @@ export function installSocial({
 		const items = db
 			.prepare("SELECT * FROM friends ORDER BY weight DESC, id DESC")
 			.all()
-			.map(readFriend);
+			.map(adminFriend);
 		res.json({ items });
 	});
 	admin.post("/friends/parse", (req, res) => {
@@ -339,7 +356,7 @@ export function installSocial({
 	admin.post("/friends", (req, res) => {
 		const friend = validateFriend(req.body ?? {});
 		const id = transaction(db, () => {
-			const id = saveFriend(db, friend);
+			const id = saveFriend(db, friend, req.body.card);
 			if (req.body.commentId != null) {
 				const updated = db
 					.prepare(
@@ -354,7 +371,8 @@ export function installSocial({
 	});
 	admin.patch("/friends/:id", (req, res) => {
 		const id = positiveInt(req.params.id);
-		saveFriend(db, validateFriend({ ...loadFriend(id), ...req.body }), id);
+		const next = { ...loadFriend(id), ...req.body };
+		saveFriend(db, validateFriend(next), next.card, id);
 		res.json(loadFriend(id));
 	});
 	admin.delete("/friends/:id", (req, res) => {

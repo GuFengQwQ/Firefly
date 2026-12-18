@@ -1,0 +1,44 @@
+.ff-editor {
+	.cm-editor { height: 100%; font-size: 15px; color: var(--ink); }
+	.cm-editor.cm-focused { outline: none; box-shadow: inset 0 -2px var(--accent); }
+	.cm-editor .cm-scroller {
+		font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+		line-height: 1.85;
+		overflow: auto;
+	}
+	.cm-editor .cm-content { padding: 16px 12px 30vh; caret-color: var(--accent); }
+	.cm-editor .cm-gutters { background: transparent; color: var(--muted); border-color: var(--line); font-size: 12px; }
+	.cm-editor .cm-lineNumbers .cm-gutterElement { padding-inline: 10px; }
+	.cm-editor .cm-placeholder { color: var(--muted); }
+	.cm-editor .cm-tooltip { color: var(--ink); background: var(--bg); border-color: var(--line); }
+	.cm-editor .cm-tooltip-autocomplete ul {
+		font: 14px/1.7 "Cascadia Code", Consolas, ui-monospace, monospace;
+		max-width: min(380px, 80vw);
+	}
+	.cm-editor .cm-tooltip-autocomplete ul li[aria-selected] { background: var(--accent); color: var(--on-accent); }
+	.cm-editor .cm-completionDetail { font-style: normal; margin-left: 14px; opacity: .85; }
+	.cm-editor .cm-snippetField { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+}
+.watch-module .ff-editor {
+	.cm-editor { font-size: 14px; }
+	.cm-editor.cm-focused { box-shadow: none; }
+	.cm-editor .cm-content { padding: 9px 8px 36px; }
+	.cm-editor .cm-scroller { line-height: 1.65; }
+	.cm-editor .cm-gutters { color: #9b9c9c; background: #191a1c; }
+	.cm-editor :is(.cm-activeLine,.cm-activeLineGutter) { background: transparent; }
+	.cm-editor.cm-focused .cm-activeLine { background: #ffffff0b; }
+	.cm-editor.cm-focused .cm-activeLineGutter { color: var(--carbon); background: var(--accent); }
+	.cm-editor .cm-tooltip { background: var(--carbon); border: 1px solid #ffffff63; }
+	.cm-editor .cm-tooltip-autocomplete ul { max-height: 148px; }
+}
+.watch-module.expanded .ff-editor {
+	.cm-editor { font-size: var(--editor-size); }
+	.cm-editor .cm-content { padding: 18px 16px 88px; }
+	.cm-editor .cm-scroller { line-height: 1.8; }
+	.cm-editor .cm-lineNumbers .cm-gutterElement { padding-inline: 14px; }
+	.cm-editor .cm-tooltip-autocomplete ul { max-height: 220px; }
+}
+@container source (max-width: 315px) {
+	.watch-module .ff-editor .cm-editor { font-size: 13px; }
+	.watch-module .ff-editor .cm-editor .cm-lineNumbers .cm-gutterElement { padding-inline: 5px; }
+}

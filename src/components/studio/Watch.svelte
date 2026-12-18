@@ -64,8 +64,10 @@ onMount(() => {
 		event.preventDefault();
 		close();
 	}
-	window.addEventListener("keydown", restoreWithEscape, true);
-	return () => window.removeEventListener("keydown", restoreWithEscape, true);
+	// Let nested tools consume Escape first, then restore before the
+	// window-level handler would return to the map.
+	document.addEventListener("keydown", restoreWithEscape);
+	return () => document.removeEventListener("keydown", restoreWithEscape);
 });
 </script>
 

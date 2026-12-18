@@ -46,6 +46,8 @@
 	filter:brightness(.22);
 }
 .roster-count {font-weight:650;white-space:nowrap;font-size:1.17em;margin-right:auto}
+.roster-back{display:flex;align-items:center;gap:.55em;white-space:nowrap;background:#303032;color:#fff;padding:.65em 1.15em;border-radius:2em}
+.roster-back:hover{background:var(--yellow);color:var(--ink)}
 .roster-count em {font-style:normal;font-weight:400;margin-inline:.28em;color:#888}
 .roster-search {position:relative;display:flex;align-items:center;min-width:0;width:26%;max-width:24em}
 .roster-search svg {position:absolute;left:.95em;width:1.2em;height:1.2em;pointer-events:none}

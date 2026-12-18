@@ -16,6 +16,7 @@ import { onMount, untrack } from "svelte";
 import avatar from "@/assets/images/avatar.webp";
 import { clearDisplay, loadDisplay, loadLogin } from "./appearance";
 import { api, type Post, type Status, toast } from "./client";
+import { installControlSounds } from "./control-sounds";
 import { installDragScroll } from "./drag-scroll";
 import Entry from "./Entry.svelte";
 import {
@@ -57,6 +58,10 @@ let loginEpoch = 0;
 const atLogin = $derived(!loading && !stats);
 $effect(() => {
 	if (atLogin) untrack(beginLoginAudio);
+});
+const atConsole = $derived(!!stats && !loading && (mobile || entered));
+$effect(() => {
+	if (atConsole) return installControlSounds();
 });
 
 let displayRequest: AbortController | undefined;
@@ -185,8 +190,10 @@ function keydown(e: KeyboardEvent) {
 		!(e.target as Element)?.closest(
 			"input,textarea,select,[contenteditable=true]",
 		)
-	)
+	) {
+		e.preventDefault();
 		location.hash = "home";
+	}
 }
 
 onMount(() => {

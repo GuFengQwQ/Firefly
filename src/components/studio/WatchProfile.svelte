@@ -5,7 +5,9 @@ import frame from "@/assets/studio-watch/icon_user_avatar_frame_endfield_1.png?u
 import meter from "@/assets/studio-watch/item_ap.png?url";
 import power from "@/assets/studio-watch/quit_icon.png?url";
 import logo from "@/assets/studio-watch/ui_main_menu_logo_icon.png?url";
+import { backdrop } from "./appearance";
 import type { Status } from "./client";
+import { namecard } from "./namecards";
 import { blogUrl } from "./urls";
 
 let {
@@ -14,6 +16,7 @@ let {
 	online,
 }: { stats: Status; logout: () => void; online: boolean } = $props();
 let now = $state(new Date());
+const card = $derived(namecard($backdrop.profileCard));
 const time = new Intl.DateTimeFormat("en-GB", {
 	hour: "2-digit",
 	minute: "2-digit",
@@ -55,14 +58,14 @@ onMount(() => {
     </time>
 </a>
 <button class="watch-power" onclick={logout} title="退出登录" aria-label="退出登录"><img alt="" src={power}/></button>
-<a class="watch-card" href="#settings" title="站点设置">
-    <div class="card-art" role="img" aria-label="祀的潜能五名片"></div>
+<a class="watch-card" href="#settings" title="站点设置" style:--card-theme={card.color}>
+    <div class="card-art" role="img" aria-label={card.name} data-card={card.id} style:--art={'url("'+card.image+'")'}></div>
     <div class="portrait">
         <img alt="" src={avatar.src}/>
         <img alt="" src={frame}/>
     </div>
     <b>GuFengQwQ</b>
-    <strong>{stats.posts}</strong>
+    <strong aria-label="等级 120">120</strong>
     <span>Authority <em>MAX</em></span>
     <small>UID <span>▸ &nbsp; ADMINISTRATOR &nbsp; ◂</span></small>
 </a>
@@ -103,7 +106,7 @@ time small b.disconnected{background:none;position:static;padding:0;translate:no
     url("@/assets/studio-watch/deco_play_head.png") 47px 128px/48px 7px no-repeat,
     url("@/assets/studio-watch/deco_friend_card_head_02.png") 32px 93px/75px 29px no-repeat,
     url("@/assets/studio-watch/deco_friend_card_head_01.png") 30px 69px/76px 52px no-repeat,
-    url("@/assets/studio-watch/business_card_topic_chr_0036_jsspsi.png") center/100% 100% no-repeat}
+    var(--art) center/100% 100% no-repeat}
 .portrait{position:absolute;top:73.18px;left:81px;display:grid;place-items:center;width:0;height:0}
 .portrait img,.portrait:after,.portrait:before{position:absolute}
 .portrait img:first-child{width:76.16px;height:76.16px;object-fit:cover}

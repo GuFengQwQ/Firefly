@@ -3,7 +3,10 @@ import { once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 import { type TestContext, test } from "node:test";
 import express, { type ErrorRequestHandler } from "express";
+import { defaults } from "../src/components/studio/display.ts";
+import { namecards } from "../src/components/studio/namecards.ts";
 import { friendsConfig } from "../src/config/friendsConfig.ts";
+import { installAppearance } from "./appearance.ts";
 import { HttpError } from "./context.ts";
 import { parseFriend } from "./friend-parser.ts";
 import { defaultSettings } from "./settings.ts";
@@ -38,6 +41,7 @@ async function fixture(t: TestContext) {
 		publicPosts: () => ["/posts/线段树/"],
 	};
 	installSocial(context);
+	installAppearance(context);
 	const errors: ErrorRequestHandler = (error, _req, res, _next) => {
 		res
 			.status(error instanceof HttpError ? error.status : 500)
@@ -70,6 +74,58 @@ async function fixture(t: TestContext) {
 	}
 	return { db, context, config, request };
 }
+
+test("private namecards migrate, persist and save with appearance as one transaction", async (t) => {
+	const { db, context, request } = await fixture(t);
+	const path = "/admin/friends";
+	const [old] = (await request(path)).items;
+	db.exec("ALTER TABLE friends DROP COLUMN card");
+	installSocial(context);
+	assert.deepEqual((await request(path)).items[0], old);
+	const [a, b, c] = namecards;
+	const saved = await request(
+		path,
+		"POST",
+		{ ...parseFriend(template), card: a.id },
+		201,
+	);
+	assert.equal(saved.card, a.id);
+	const url = `${path}/${saved.id}`;
+	assert.equal((await request(url, "PATCH", { weight: 1 })).card, a.id);
+	assert.ok(listPublicFriends(db).every((friend) => !("card" in friend)));
+	const display = { ...defaults, profileCard: b.id, friendCard: c.id };
+	const commit = (friendCards: Record<number, string>, status = 200) =>
+		request("/admin/appearance", "PUT", { ...display, friendCards }, status);
+	await commit({ [saved.id]: c.id, [saved.id + 1]: b.id }, 409);
+	assert.deepEqual(await request("/admin/appearance"), defaults);
+	assert.equal(
+		(await request(path)).items.find(
+			(item: { id: number }) => item.id === saved.id,
+		).card,
+		a.id,
+	);
+	await commit({ [saved.id]: c.id });
+	assert.deepEqual(await request("/admin/appearance"), display);
+	assert.equal(
+		(await request(path)).items.find(
+			(item: { id: number }) => item.id === saved.id,
+		).card,
+		c.id,
+	);
+	assert.deepEqual(await request("/public/login-display"), {
+		actor: defaults.actor,
+		quality: defaults.quality,
+	});
+	await request(
+		url,
+		"PATCH",
+		{ card: "https://invalid.example/image.webp" },
+		400,
+	);
+	await commit({ [saved.id]: "../../profile" }, 400);
+	await commit({ [saved.id]: "" });
+	assert.equal((await request(url, "PATCH", { enabled: true })).card, "");
+});
 
 test("recognizes Firefly, Markdown, YAML and JSON friend submissions and rejects unsafe URLs", () => {
 	assert.deepEqual(parseFriend(template), {

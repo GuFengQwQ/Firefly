@@ -5,6 +5,7 @@ import {
 	loginDisplay,
 	validLoginDisplay,
 } from "../src/components/studio/display.ts";
+import { validCard } from "../src/components/studio/namecards.ts";
 import { HttpError, type StudioContext } from "./context.ts";
 
 // Only allow the two local image sources exposed by the media picker.
@@ -30,10 +31,17 @@ function isWallpaper(path: unknown): path is string {
 export function parseDisplay(value: Display): Display {
 	if (!validLoginDisplay(value) || !isWallpaper(value.wallpaper))
 		throw new HttpError(400, "请选择有效的干员、清晰度和图库背景");
+	if (
+		!validCard(value.profileCard) ||
+		(value.friendCard !== "" && !validCard(value.friendCard))
+	)
+		throw new HttpError(400, "请选择有效的名片");
 	const next = {
 		...defaults,
 		...loginDisplay(value),
 		wallpaper: value.wallpaper,
+		profileCard: value.profileCard,
+		friendCard: value.friendCard,
 	};
 	for (const key of Object.keys(adjustments) as (keyof typeof adjustments)[]) {
 		const [, min, max] = adjustments[key];
@@ -62,10 +70,39 @@ export function installAppearance({
 	);
 	admin.get("/appearance", (_req, res) => res.json(current));
 	admin.put("/appearance", (req, res) => {
-		const next = parseDisplay(req.body);
-		db.prepare(
-			"INSERT OR REPLACE INTO studio_display (id, value) VALUES(1, ?)",
-		).run(JSON.stringify(next));
+		const next = parseDisplay({
+			profileCard: current.profileCard,
+			friendCard: current.friendCard,
+			...req.body,
+		});
+		// Individual overrides belong to the friend. Only write changed rows,
+		// and commit them with the rest of the appearance form.
+		const cards = req.body?.friendCards ?? {};
+		if (typeof cards !== "object" || Array.isArray(cards))
+			throw new HttpError(400, "好友名片格式无效");
+		db.exec("BEGIN IMMEDIATE");
+		try {
+			for (const [key, card] of Object.entries(cards)) {
+				if (
+					!/^[1-9]\d*$/.test(key) ||
+					!Number.isSafeInteger(+key) ||
+					(card !== "" && !validCard(card))
+				)
+					throw new HttpError(400, "请选择有效的好友名片");
+				if (
+					!db.prepare("UPDATE friends SET card=? WHERE id=?").run(card, +key)
+						.changes
+				)
+					throw new HttpError(409, "友链已删除，请重新打开设置");
+			}
+			db.prepare(
+				"INSERT OR REPLACE INTO studio_display (id, value) VALUES(1, ?)",
+			).run(JSON.stringify(next));
+			db.exec("COMMIT");
+		} catch (error) {
+			db.exec("ROLLBACK");
+			throw error;
+		}
 		current = next;
 		res.json(current);
 	});

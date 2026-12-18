@@ -37,7 +37,7 @@ export function origins(
 				return;
 			}
 			if (
-				/^\/(?:api\/admin|studio-preview|api\/public\/login-display)(?:\/|$)/i.test(
+				/^\/(?:api\/admin|studio-preview|studio-cards|api\/public\/login-display)(?:\/|$)/i.test(
 					path,
 				)
 			)
@@ -51,7 +51,7 @@ export function origins(
 			}
 			if (
 				!shell &&
-				!/^\/(?:api\/admin|api\/public\/login-display|studio-preview|_astro|favicon|fonts|assets|images|uploads|gallery|gallery-previews|post-assets)(?:\/|$)/.test(
+				!/^\/(?:api\/admin|api\/public\/login-display|studio-preview|studio-cards|_astro|favicon|fonts|assets|images|uploads|gallery|gallery-previews|post-assets)(?:\/|$)/.test(
 					path,
 				)
 			)

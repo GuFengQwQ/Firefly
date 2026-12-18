@@ -111,8 +111,7 @@
 	gap: 5px;
 }
 .watch-module .social-list article,
-.watch-module .social-list .empty,
-.watch-module .system-panel .metric {
+.watch-module .social-list .empty {
 	background: var(--bar-mark) left 13px top 5px / 46px 3px no-repeat, var(--silver);
 	clip-path: var(--notch);
 	border: 0;
@@ -121,8 +120,7 @@
 	gap: 10px;
 	color: #1a1918;
 }
-.watch-module .social-list article:hover,
-.watch-module .system-panel .metric:hover {
+.watch-module .social-list article:hover {
 	box-shadow: inset 4px 0 var(--accent), inset 0 0 32px #fffc;
 }
 .watch-module .social-list .social-content { gap: 3px; min-width: 0; }
@@ -155,48 +153,3 @@
 .watch-module.expanded .social-list .cover { width: 100px; aspect-ratio: 1.4; }
 .watch-module.expanded .social-list .face { width: 68px; }
 .watch-module.expanded .social-list .social-content { gap: 5px; }
-
-
-/* Status data stays legible inside the watch without a second scrolling area. */
-.watch-module .system-panel .gauges,
-.watch-module .system-panel .metrics { gap: 5px; }
-.watch-module .system-panel .gauges .panel {
-	gap: 3px;
-	clip-path: var(--notch);
-	padding: 9px 11px;
-}
-.watch-module .system-panel .gauges .row { font-size: 13px; font-weight: 700; }
-.watch-module .system-panel .gauges .toolbar { gap: 1px; }
-.watch-module .system-panel .gauges b { font-size: 23px; line-height: 1.15; }
-.watch-module .system-panel .gauges small { color: #424240; font: 600 11px/1.2 "Segoe UI",sans-serif; }
-.watch-module .system-panel .track { border-radius: 0; background: var(--control); height: 8px; }
-.watch-module .system-panel .track div {
-	background: repeating-linear-gradient(90deg, var(--accent) 0 15px,var(--control) 15px 17px);
-}
-.watch-module .system-panel .metrics {
-	padding: 0;
-	display: grid;
-	grid-template-columns: repeat(2,minmax(0,1fr));
-	background: none;
-	box-shadow: none;
-}
-.watch-module .system-panel .metric {
-	padding-block: 10px 6px;
-	font-weight: 650;
-}
-.watch-module .system-panel .metric:last-child { grid-column: 1/-1; }
-.watch-module .system-panel .metric strong {
-	min-width: 40px;
-	padding-inline: 8px;
-	background: var(--control);
-	color: var(--accent);
-	font: bold 15px/21px Consolas,monospace;
-	text-align: center;
-}
-.watch-module.expanded .system-panel .gauges,
-.watch-module.expanded .system-panel .metrics { gap: 8px; }
-.watch-module.expanded .system-panel .gauges .panel { padding: 20px; gap: 10px; }
-.watch-module.expanded .system-panel .gauges b { font-size: 36px; }
-.watch-module.expanded .system-panel .gauges small { font-size: 13px; }
-.watch-module.expanded .system-panel .metric { padding-block: 16px 12px; }
-.watch-module.expanded .system-panel .toolbar.muted { padding-block: 8px; }
