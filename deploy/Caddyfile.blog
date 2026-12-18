@@ -9,5 +9,9 @@ blog.gufengqwq.top, console.gufengqwq.top {
 		lb_try_duration 8s
 		lb_try_interval 250ms
 		lb_retry_match method GET HEAD
+		# Do not send fresh traffic to a draining Node process on an existing socket.
+		transport http {
+			keepalive off
+		}
 	}
 }

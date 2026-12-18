@@ -30,7 +30,7 @@
 
 | 组件 | 运行方式与位置 |
 | --- | --- |
-| [Caddy 站点配置](../deploy/Caddyfile.blog) | 两个域名都反代到 `127.0.0.1:4321`，保留原始 `Host`。应用只监听回环地址。发布时若连接尚未建立，Caddy 每隔 250 毫秒重试一次，最多等待 8 秒。已连接后若传输失败，仅重试 GET 和 HEAD 请求。 |
+| [Caddy 站点配置](../deploy/Caddyfile.blog) | 两个域名都反代到 `127.0.0.1:4321`，保留原始 `Host`。应用只监听回环地址。 |
 | [`gufeng-blog.service`](../deploy/gufeng-blog.service) | 以 `gufeng-blog` 用户运行 `/opt/gufeng/node/bin/node`，工作目录为 `/srv/gufeng/state/current`，指向 `/srv/gufeng/releases/<sha>`。 |
 | [`gufeng-deploy.timer`](../deploy/gufeng-deploy.timer) | 定时启动 [`gufeng-deploy.service`](../deploy/gufeng-deploy.service)，以 `gufeng-deploy` 用户运行 [`/usr/local/lib/gufeng/pull.py`](../deploy/pull.py)，通过 `/usr/local/lib/gufeng/activate` 激活版本。 |
 | [`gufeng-reload.path`](../deploy/gufeng-reload.path) | 监视 `/srv/gufeng/state/reload`。发生变更时由 [`gufeng-reload.service`](../deploy/gufeng-reload.service) 重启应用。 |
@@ -40,6 +40,10 @@
 初始化主机和更新部署组件时，按 [`deploy/` 中的服务文件及脚本](../deploy/)核对路径、权限及出站网络。生产主机需要访问 GitHub，安装依赖时还需连接软件包源。应用发布不会更新 Caddy、systemd 单元和部署脚本。切勿把生产配置或数据库放进版本目录。应用服务的内存上限为 1 GiB，可参考[本地负载测试](studio-performance.md)安排容量，并在生产主机观察应用、系统及其他进程的内存余量。
 
 在 `/etc/gufeng/app.env` 中将 `FIREFLY_ORIGIN` 和 `CONSOLE_ORIGIN` 分别设置为博客和控制台的 HTTPS 地址，另设 `FIREFLY_DATA=/var/lib/gufeng` 和 `FIREFLY_PROXY=1`。应用监听 `127.0.0.1`，端口为 `4321`。管理账号通过 `FIREFLY_USERNAME` 配置，`FIREFLY_PASSWORD` 长度为 14 至 1024 个字符。配置变更后重启 `gufeng-blog.service` 使其生效，原有会话需要重新登录。
+
+## 发布时的连接处理
+
+Caddy 和浏览器之间可以复用连接。Caddy 对本机 Node 服务的每个请求单独建立连接，避免发布时仍通过旧连接向正在退出的进程送入新请求。若连接尚未建立，Caddy 每隔 250 毫秒重试一次，最多等待 8 秒。已连接后若传输失败，仅重试 GET 和 HEAD 请求。应用启动超过等待时间时，读者仍可能看到短暂的 502。
 
 ## 准备 Cloudflare Turnstile
 
