@@ -8,13 +8,18 @@ import {
 	errorMessage,
 	type Friend,
 } from "./social";
+import "./friend-editor.css";
 
 const { onsaved }: { onsaved: () => void } = $props();
+const mobile = document.documentElement.dataset.device === "mobile";
 let dialog: HTMLDialogElement;
+let content: HTMLDivElement;
 let pasteOpen = $state(false);
 let nameInput: HTMLInputElement;
 let editing = $state<number>();
 let commentId = $state<number>();
+let original = $state("");
+let savedAvatar = $state("");
 let title = $state("");
 let siteurl = $state("");
 let imgurl = $state("");
@@ -38,14 +43,18 @@ function fill(friend?: Candidate | null) {
 export async function open(friend?: Friend, comment?: Comment) {
 	editing = friend?.id;
 	commentId = comment?.id;
+	original = comment?.body ?? "";
+	savedAvatar = friend?.imgurl ?? "";
 	fill(friend ?? comment?.friend);
 	weight = friend?.weight ?? 10;
 	enabled = friend?.enabled ?? true;
 	error = parseError = source = "";
-	pasteOpen = false;
+	pasteOpen = !mobile && !comment && !friend;
 	await tick();
 	dialog.showModal();
 	dialog.scrollTop = 0;
+	content.scrollTop = 0;
+	if (!mobile) nameInput.focus({ preventScroll: true });
 }
 
 async function parse() {
@@ -100,25 +109,53 @@ async function save(event: SubmitEvent) {
 		onsaved();
 	} catch (err) {
 		error = errorMessage(err);
+		await tick();
+		content
+			.querySelector('[role="alert"]')
+			?.scrollIntoView({ block: "nearest" });
 	} finally {
 		busy = false;
 	}
 }
 </script>
 
-<dialog class="social-dialog" bind:this={dialog} aria-labelledby="friend-heading" oncancel={(e) => { if (busy) e.preventDefault(); }}>
-	<form class="stack" onsubmit={save}>
-		<div class="toolbar">
+<dialog class={mobile ? "social-dialog" : "friend-editor"} bind:this={dialog} aria-labelledby="friend-heading" oncancel={(e) => { if (busy) e.preventDefault(); }}>
+	<form class:stack={mobile} onsubmit={save}>
+		<div class="toolbar friend-editor-title">
 			<h2 id="friend-heading">{editing ? "编辑友链" : commentId ? "从评论添加友链" : "新建友链"}</h2>
 			<button type="button" class="btn" aria-label="关闭" onclick={() => dialog.close()} disabled={busy}><X size={18} /></button>
 		</div>
+		<div class="friend-editor-scroll" bind:this={content}>
+		{#if !mobile}
+			<div class="friend-sample friend-banner" role="group" aria-label="名片预览" data-theme={(editing ?? commentId ?? 0) % 4} class:unlisted={!enabled}>
+				<span aria-hidden="true">
+					{Array.from(title.trim())[0] || "+"}
+					{#if savedAvatar && imgurl === savedAvatar}
+						{#key savedAvatar}
+							<img src={savedAvatar} alt="" referrerpolicy="no-referrer" onerror={(e)=>e.currentTarget.hidden=true}/>
+						{/key}
+					{/if}
+				</span>
+				<div>
+					<strong>{title.trim() || "站点名称"}</strong>
+					<p>{description.trim() || siteurl.trim() || "站点描述"}</p>
+					<small>{enabled?"已展示":"已隐藏"}</small>
+				</div>
+			</div>
+		{/if}
+		<div class="friend-fields">
 		{#if commentId}
-			<small class="muted">来自评论 #{commentId}，添加友链不会改变评论的公开状态。</small>
+			<div class="friend-source">
+				<small class="muted">来自评论 #{commentId}，添加友链不会改变评论的公开状态。</small>
+				{#if !mobile}<blockquote>{original}</blockquote>{/if}
+			</div>
 		{:else if !editing}
 			<details bind:open={pasteOpen}>
 				<summary>粘贴申请，自动填写</summary>
+				<div class="friend-parse">
 				<textarea rows="4" maxlength="4000" bind:value={source} aria-label="友链申请原文" placeholder={"站点名称：小枫的小站\n站点链接：https://blog.gufengqwq.top/\n站点描述：我的技术笔记\n头像链接：https://example.com/avatar.png"}></textarea>
 				<button class="btn" type="button" disabled={busy || !source.trim()} onclick={parse}><ClipboardPaste size={16} />识别并填入</button>
+				</div>
 				{#if parseError}<p role="alert">{parseError}</p>{/if}
 			</details>
 		{/if}
@@ -132,6 +169,8 @@ async function save(event: SubmitEvent) {
 		</div>
 		<label class="publish"><input type="checkbox" bind:checked={enabled} />在友链页展示</label>
 		{#if error}<div role="alert">{error}</div>{/if}
+		</div>
+		</div>
 		<div class="social-actions">
 			<button class="btn" type="button" disabled={busy} onclick={() => dialog.close()}>取消</button>
 			<button class="btn primary" disabled={busy}>{editing ? "保存修改" : "添加友链"}</button>
@@ -140,6 +179,7 @@ async function save(event: SubmitEvent) {
 </dialog>
 
 <style>
+	:global(html[data-device="mobile"]) :is(.friend-fields,.friend-editor-scroll) {display:contents}
 	details {
 		background: var(--soft);
 		padding: 12px 16px;

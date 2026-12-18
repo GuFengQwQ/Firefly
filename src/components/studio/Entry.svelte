@@ -1,5 +1,5 @@
 <script lang="ts">
-import { Eye, EyeOff, LockKeyhole, QrCode, Signal, X } from "lucide-svelte";
+import { Eye, EyeOff, LockKeyhole, QrCode, Signal, Volume2, VolumeX, X } from "lucide-svelte";
 import { tick } from "svelte";
 import panorama from "../../assets/studio-entry/Background.webp?url";
 import arrival from "../../assets/studio-entry/bg_loading_default_1.webp?url";
@@ -12,6 +12,7 @@ import standing from "../../assets/studio-entry/stand.webp?url";
 import walk from "../../assets/studio-entry/walk.webp?url";
 import Appearance from "./Appearance.svelte";
 import { actorMedia, reducedMotion } from "./appearance";
+import { changeSound, levels, sound } from "./login-audio";
 import Turnstile from "./Turnstile.svelte";
 import { blogUrl, consoleOrigin } from "./urls";
 import "./entry.css";
@@ -22,6 +23,7 @@ let {
 	error,
 	authenticated,
 	siteKey,
+	username = $bindable(),
 	onlogin,
 	onentered,
 }: {
@@ -30,6 +32,7 @@ let {
 	error: string;
 	authenticated: boolean;
 	siteKey?: string;
+	username: string;
 	onlogin: (
 		password: string,
 		username?: string,
@@ -46,7 +49,7 @@ const frame = { x: 258, y: 30, width: 744, height: 786 };
 const viewBox = [frame.x, frame.y, frame.width, frame.height].join(" ");
 const labels = {
 	login: "管理员登录",
-	settings: "显示设置",
+	settings: "登录设置",
 	site: "站点公告",
 	qr: "在手机上打开后台",
 	recover: "忘记密码",
@@ -56,7 +59,7 @@ let panel = $state<Panel>("login");
 let popup: HTMLDialogElement;
 let opened = $state(false);
 let input = $state<HTMLInputElement>();
-let username = $state("admin");
+let accountInput = $state<HTMLInputElement>();
 let password = $state("");
 let token = $state<string | undefined>();
 let challenge = $state(0);
@@ -76,21 +79,27 @@ const fallback = $derived(reduced ? standing : walk);
 const entering = $derived(authenticated && submitted && !reduced);
 
 function closePanel() {
+	if (!authenticated && opened) {
+		sound("close");
+		sound("popup-close");
+	}
 	opened = false;
 	password = "";
 	reveal = false;
 	token = undefined;
 }
 
-async function openPanel(next: Panel) {
+async function openPanel(next: Panel, start = false) {
 	if (loading || authenticated || busy) return;
+	sound(start ? "enter" : "common");
+	if (!popup.open) sound("popup-open");
 	if (panel !== next) token = undefined;
 	panel = next;
 	await tick();
 	if (!popup?.isConnected) return;
 	if (!popup.open) popup.showModal();
 	opened = true;
-	if (next === "login") input?.focus();
+	if (next === "login") (username ? input : accountInput)?.focus();
 	if (next === "qr" && !qr) {
 		// Only a navigation link. No session, credentials or URL parameters.
 		try {
@@ -123,6 +132,7 @@ async function login(event: SubmitEvent) {
 }
 
 async function toggleFullscreen() {
+	sound("common");
 	displayError = "";
 	try {
 		if (document.fullscreenElement) await document.exitFullscreen();
@@ -144,7 +154,7 @@ function keydown(event: KeyboardEvent) {
 		event.preventDefault();
 		onentered();
 	} else if (event.key === "Enter" && event.target === document.body) {
-		void openPanel("login");
+		void openPanel("login",true);
 	}
 }
 
@@ -248,7 +258,7 @@ $effect(() => {
 	{#if loading || authenticated}
 		<div class="ef-wait" role="status">正在加载<i></i></div>
 	{:else}
-		<button class="ef-start" onclick={() => openPanel("login")}>
+		<button class="ef-start" onclick={() => openPanel("login",true)}>
 			<span>点击进入<i></i></span>
 		</button>
 		<nav class="ef-rail" aria-label="登录选项">
@@ -259,7 +269,11 @@ $effect(() => {
 			{/if}
 			<button onclick={() => openPanel("login")}>登录<i><img src={signin} alt="" /></i></button>
 		</nav>
-		<a class="ef-power" href={blogAddress} aria-label="返回博客" title="返回博客"></a>
+		<a class="ef-power" href={blogAddress} aria-label="返回博客" title="返回博客" onclick={()=>sound("common")}></a>
+		<button class="ef-sound" type="button" aria-label={$levels.muted?"开启登录声音":"静音"} title={$levels.muted?"开启登录声音":"静音"}
+			onclick={()=>{changeSound({muted:!$levels.muted});sound("common")}}>
+			{#if $levels.muted}<VolumeX/>{:else}<Volume2/>{/if}
+		</button>
 		{#if error || displayError}
 			<p class="ef-error" role="alert">{error || displayError}</p>
 		{/if}
@@ -291,7 +305,7 @@ $effect(() => {
 				<label class="ef-key">
 					<i class="ef-user"></i>
 					<input id="username" name="username" autocomplete="username" maxlength="64" aria-label="管理账号"
-						placeholder="请输入管理账号" bind:value={username} disabled={busy} required />
+						placeholder="请输入管理账号" bind:this={accountInput} bind:value={username} disabled={busy} required />
 				</label>
 				<div class="ef-key">
 					<LockKeyhole aria-hidden="true" strokeWidth={2} />
@@ -299,7 +313,7 @@ $effect(() => {
 						placeholder="请输入博客管理密码" aria-label="博客管理密码"
 						bind:this={input} bind:value={password} type={reveal ? "text" : "password"}
 						disabled={busy} required />
-					<button type="button" onclick={() => (reveal = !reveal)}
+					<button type="button" onclick={() => {sound("common");reveal = !reveal}}
 						aria-label={reveal ? "隐藏密码" : "显示密码"}>
 						{#if reveal}<Eye size={20} />{:else}<EyeOff size={20} />{/if}
 					</button>
@@ -321,6 +335,18 @@ $effect(() => {
 			<div class="ef-popup-content">
 				{#if panel === "settings"}
 					<Appearance login />
+					<div class="ef-mix">
+						{#each ["music","effects"] as item}
+							{@const channel = item==="music"?"music":"effects"}
+							<label>
+								<span>{channel==="music"?"登录音乐":"操作音效"}</span>
+								<input type="range" min="0" max="100" value={$levels[channel]} aria-label={channel==="music"?"登录音乐":"操作音效"}
+									oninput={(event)=>changeSound({[channel]:event.currentTarget.valueAsNumber,muted:false})}
+									onchange={()=>{if(channel==="effects")sound("confirm")}} />
+								<output>{$levels[channel]}</output>
+							</label>
+						{/each}
+					</div>
 				{:else if panel === "qr"}
 					<div class="ef-qr">
 						{#if qr === "unavailable"}

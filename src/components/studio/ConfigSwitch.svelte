@@ -38,17 +38,18 @@ let {
 		transition:transform 160ms cubic-bezier(.2,.8,.1,1);
 	}
 	:global([data-device=desktop]) input {
-		width:max(26%,145px);
+		width:var(--setting-control-width,max(26%,145px));
 		height:var(--height,34px);
-		background:#606061;
+		background:#626262;
 		color:#c8c7c8;
 		box-shadow:0 1px 3px #0006;
 		text-align:center;
-		font:.94em/var(--height,34px) "Segoe UI",sans-serif;
+		font:.94em/var(--height,34px) "Console SC","Segoe UI",sans-serif;
 	}
 	:global([data-device=desktop]) input::before {
 		content:"OFF";
 		background:var(--pill,#eeecee);
+		border-image:url("../../assets/studio-settings/bg_common_shadow_r31_p2.png") 39 46 fill / calc(var(--height,34px)*.615) calc(var(--height,34px)*.72) / calc(var(--height,34px)*.125);
 		width:55%;
 		height:100%;
 		transform:translateX(82%);
@@ -70,4 +71,5 @@ let {
 		transform:translateX(20px) scale(1.45);
 		background:var(--on-accent);
 	}
+	@media (prefers-reduced-motion:reduce) { input::before { transition:none } }
 </style>

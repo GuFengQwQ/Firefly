@@ -248,12 +248,19 @@ async function save(event: SubmitEvent) {
 					</fieldset>
 				</div>
 			{/each}
-			<footer class="config-actions">
-				<button type="button" class="config-button" disabled={!!action} onclick={defaults} title="恢复当前分类的默认值">
+			<footer class="config-actions" class:clean={!pending}>
+				<button type="button" class="config-button reset" disabled={!!action} onclick={defaults} title="恢复当前分类的默认值">
 					<RotateCcw size={15}/>{action === "reset" ? "读取中…" : "本页默认"}
 				</button>
-				<span role="status">{pending ? `${pending} 项待保存` : "已保存"}</span>
-				<button type="button" class="config-button" disabled={!pending || !!action} title="撤销所有未保存的站点设置"
+				<span role="status">
+					{#if pending}
+						{pending} 项待保存
+					{:else}
+						<span class="saved">已保存</span>
+						<span class="reset-hint">恢复「{categories[section].title}」默认设置</span>
+					{/if}
+				</span>
+				<button type="button" class="config-button undo" disabled={!pending || !!action} title="撤销所有未保存的站点设置"
 					onclick={() => { if (saved) settings = { ...saved }; }}>
 					<Undo2 size={16}/>撤销更改
 				</button>

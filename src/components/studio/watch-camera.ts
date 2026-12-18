@@ -215,7 +215,14 @@ export class WatchCamera {
 }
 
 /** Svelte action on a centered 1920×1080 preserve-3d canvas. */
-export function watchCamera(node: HTMLElement): { destroy(): void } {
+export function watchCamera(
+	node: HTMLElement,
+	initiallyPaused = false,
+): {
+	update(value: boolean): void;
+	destroy(): void;
+} {
+	let paused = initiallyPaused;
 	const stage = node.parentElement ?? document.documentElement;
 	const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 	const camera = new WatchCamera();
@@ -225,7 +232,7 @@ export function watchCamera(node: HTMLElement): { destroy(): void } {
 	let pointer: [number, number] | undefined;
 
 	function request() {
-		if (!frame) frame = window.requestAnimationFrame(draw);
+		if (!paused && !frame) frame = window.requestAnimationFrame(draw);
 	}
 	function draw(time: number) {
 		frame = 0;
@@ -249,10 +256,23 @@ export function watchCamera(node: HTMLElement): { destroy(): void } {
 		// Keep the module on its own compositing layer. A transparent
 		// full-screen dialog intersecting the 3D scene breaks depth sorting.
 		stage.style.setProperty("--projection", projection);
+		// CodeMirror measures axis-aligned rectangles. Perspective can put the
+		// end of a long document behind the camera, and rotation adds the
+		// tilted width to each line's height. Keep the camera's projected
+		// center and local X/Y scales on the writing surface.
+		const w = matrix[15];
+		const x = matrix[12] / w;
+		const y = matrix[13] / w;
+		const sx = (matrix[0] - x * matrix[3]) / w;
+		const sy = (matrix[5] - y * matrix[7]) / w;
+		stage.style.setProperty(
+			"--editor-projection",
+			`matrix(${sx},0,0,${sy},${x},${y})`,
+		);
 		if (camera.moving(ms)) request();
 	}
 	function move(event: PointerEvent) {
-		if (motion.matches || event.pointerType === "touch") return;
+		if (paused || motion.matches || event.pointerType === "touch") return;
 		pointer = [event.clientX, event.clientY];
 		request();
 	}
@@ -271,6 +291,13 @@ export function watchCamera(node: HTMLElement): { destroy(): void } {
 	motion.addEventListener("change", reset);
 	draw(start);
 	return {
+		update(value) {
+			paused = value;
+			if (paused) {
+				window.cancelAnimationFrame(frame);
+				frame = 0;
+			} else reset();
+		},
 		destroy() {
 			window.cancelAnimationFrame(frame);
 			resize.disconnect();
