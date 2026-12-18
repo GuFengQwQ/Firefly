@@ -1,0 +1,61 @@
+---
+import FloatingButton from "@/components/common/FloatingButton.astro";
+import MusicPlayer from "@/components/features/MusicPlayer.astro";
+import I18nKey from "@/i18n/i18nKey";
+import { i18n } from "@/i18n/translation";
+---
+
+<FloatingButton
+  id="floating-music-btn"
+  icon="material-symbols:music-note-rounded"
+  ariaLabel={i18n(I18nKey.music)}
+  popoverTarget="floating-music-panel"
+/>
+<div id="floating-music-panel" popover="auto">
+  <MusicPlayer id="floating-music-player" />
+</div>
+
+<style>
+  :global(#floating-music-btn):has(+ #floating-music-panel:popover-open) {
+    background-color: var(--btn-regular-bg-hover);
+  }
+
+  #floating-music-panel {
+    position: fixed;
+    inset: auto var(--panel-edge) var(--tool-bottom) auto;
+    margin: 0;
+    box-sizing: border-box;
+    width: min(21rem, 100dvw - var(--panel-edge) - max(1rem, env(safe-area-inset-left)));
+    max-height: var(--panel-height);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
+    padding: 1rem 0.75rem 0.5rem;
+    color: inherit;
+    background: var(--float-panel-bg);
+    border: 1px solid var(--line-divider);
+    border-radius: var(--radius-large);
+    box-shadow: var(--shadow-xl);
+  }
+
+  /* 矮屏为歌曲信息和控制行预留高度，仅滚动歌单。 */
+  #floating-music-panel :global(.playlist-container) {
+    max-height: clamp(3rem, var(--panel-height) - 11.5rem, 12rem);
+  }
+
+  @media (max-width: 480px), (max-height: 480px) {
+    #floating-music-panel {
+      width: min(19rem, 100dvw - var(--panel-edge) - max(0.75rem, env(safe-area-inset-left)));
+      padding: 0.75rem 0.5rem 0.375rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    #floating-music-panel:popover-open {
+      animation: open-player 180ms ease-out;
+    }
+    @keyframes open-player {
+      from { opacity: 0; transform: translateX(0.75rem); }
+    }
+  }
+</style>

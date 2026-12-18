@@ -1,0 +1,24 @@
+---
+import Studio from "./Studio.svelte";
+import "./studio.css";
+---
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="robots" content="noindex,nofollow" />
+		<link rel="icon" href="/favicon/Hikari-64x64.webp" />
+		<title>Console - GuFengQwQ</title>
+		<script is:inline>
+			const isMobile = navigator.userAgentData?.mobile ||
+				/Android|iPhone|iPad|iPod|Mobile|HarmonyOS|Tablet|Silk/i.test(navigator.userAgent) ||
+				(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+			document.documentElement.dataset.device = isMobile ? 'mobile' : 'desktop';
+		</script>
+	</head>
+	<body data-no-swup>
+		<Studio client:only="svelte" />
+		<noscript>请启用 JavaScript 使用博客管理后台。</noscript>
+	</body>
+</html>

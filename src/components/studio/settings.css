@@ -1,0 +1,399 @@
+/* The compact and enlarged projections each use a fixed reference plane. */
+.watch-module .panel.settings-panel,
+.phone .panel.settings-panel {
+	min-width: 0;
+	padding: 0;
+	border: none;
+	background: transparent;
+	box-shadow: none;
+}
+.settings-panel [hidden] { display:none }
+.settings-panel fieldset {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: none;
+	display: grid;
+	grid-template-columns: minmax(0,1fr);
+	gap: var(--gap, 3px);
+}
+.settings-panel .config-strip,
+.settings-panel .config-tabs,
+.settings-panel .config-actions,
+.settings-panel .config-item,
+.settings-panel .config-button { display: flex; align-items: center }
+.settings-panel .config-tabs button { position:relative; flex: none; display:grid; place-content:center }
+.settings-panel .config-tabs button.changed::after {
+	content:"";
+	position:absolute;
+	top:4px;
+	right:5px;
+	width:6px;
+	height:6px;
+	border-radius:50%;
+	background:var(--accent);
+}
+.settings-panel .config-tabs button.changed[aria-selected=true]::after { background:var(--on-accent) }
+.settings-panel .config-item { position: relative; min-width: 0; gap: 10px }
+.settings-panel .config-item > span:first-child:not(.sample) { flex: 1 1 auto; min-width: 0 }
+.settings-panel .config-item small { display:block; font-weight:400; font-size:.85em; line-height:1.4; color:var(--muted); margin-top:3px }
+.settings-panel .config-slider { position:relative; display:grid; align-items:center; min-width:0 }
+.settings-panel .config-item input[type=range] { width:100%; min-width:0; margin:0; cursor:pointer }
+.settings-panel .config-item output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums }
+.settings-panel .config-button {
+	justify-content: center;
+	gap:5px;
+	font-weight:550;
+	white-space:nowrap;
+	background:var(--soft);
+	border-radius:100px;
+}
+.settings-panel .config-actions { gap: 10px }
+.settings-panel .config-actions [role=status] { margin-right:auto; font-size:.88em; color:var(--muted) }
+
+.watch-module .panel.settings-panel {
+	--ink: #f9f8f6;
+	--muted: #d3d3d2;
+	--accent: #fff118;
+	--soft: #ffffff20;
+	--danger: #ff9480;
+	--pill: #eeecee;
+	--tab: 37px;
+	--glyph: 19px;
+	--gap: 4px;
+	--height: 28px;
+	--row: 38px;
+	--inset: 9px;
+	--size: 13px;
+	--button-x: 12px;
+	height: 100%;
+	display: grid;
+	grid-template-rows: auto minmax(0,1fr);
+	color: var(--ink);
+	font-size: var(--size);
+}
+.watch-module.expanded .panel.settings-panel {
+	--tab: 55px;
+	--glyph: 25px;
+	--gap: 6px;
+	--height: 33px;
+	--row: 48px;
+	--inset: 17px;
+	--size: 16px;
+	--button-x: 22px;
+}
+.watch-screen:has(> .watch-wallpaper) .watch-module:not(.expanded) .settings-panel {
+	background:#101013ac;
+}
+.watch-module .settings-panel > form:not([hidden]) { display: grid; grid-template-rows: minmax(0,1fr) auto }
+.watch-module .config-strip {
+	z-index: 2;
+	justify-content: center;
+	position:relative;
+}
+.watch-module .config-strip::before {
+	content:"";
+	position:absolute;
+	inset-block:0;
+	width:calc(13 * var(--tab));
+	background: repeating-linear-gradient(135deg,#fff2 0 1px,transparent 1px 3px);
+	mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);
+	z-index:-1;
+}
+.watch-module .config-key {
+	position:relative;
+	margin-inline:calc(.35 * var(--tab));
+	width:1.6em;
+	line-height:1.45;
+	border:1px solid #fff6;
+	border-radius:3px;
+	background:#141416;
+	font: 600 .78em/1.4 "Segoe UI",sans-serif;
+}
+.watch-module .config-key:hover { color:var(--accent); border-color:currentColor }
+.watch-module .config-tabs button {
+	width:var(--tab);
+	height:calc(var(--tab) * .91);
+	border-radius:4px;
+	transition:background-color .15s;
+}
+.watch-module .config-tabs button + button::before {
+	content:"";
+	position:absolute;
+	left:0;
+	top:32%;
+	height:36%;
+	border-left:1px solid #fff5;
+}
+.watch-module .config-tabs button img {
+	width:var(--glyph);
+	height:var(--glyph);
+	object-fit:contain;
+	filter:brightness(0) invert();
+	transition:transform .15s;
+}
+.watch-module .config-tabs button:hover { background-color:#ffffff34 }
+.watch-module .config-tabs button:hover img { transform:translateY(-1px) }
+.watch-module .config-tabs [aria-selected=true] {
+	background:var(--accent) url("../../assets/studio-settings/setting_btn_active.png") 82% center / auto 100%;
+}
+.watch-module .config-tabs [aria-selected=true] + button::before,
+.watch-module .config-tabs [aria-selected=true]::before { visibility:hidden }
+.watch-module .config-tabs [aria-selected=true] img { filter:brightness(0) }
+.watch-module .config-tabs button:focus-visible { outline-offset:-3px; outline-color:#fff }
+.watch-module .config-tabs button span {
+	opacity:0;
+	pointer-events:none;
+	position:absolute;
+	white-space:nowrap;
+	left:50%;
+	bottom:-2.25em;
+	transform:translateX(-50%);
+	color:var(--ink);
+	background:#171719;
+	padding:.28em .8em;
+	border:1px solid #fff4;
+	border-radius:3px;
+	filter:drop-shadow(0 2px 5px #0009);
+}
+.watch-module .config-tabs button:is(:hover,:focus-visible) span { opacity:1; transition:opacity .1s .18s }
+.watch-module .config-page {
+	overflow:auto;
+	overscroll-behavior:contain;
+	scrollbar-width:thin;
+	scrollbar-gutter:stable;
+	scrollbar-color:#dddbdc #ffffff1f;
+	padding:var(--inset) var(--inset) 3px;
+	scroll-padding-block:var(--inset);
+}
+.watch-module .config-heading {
+	position:relative;
+	display:flex;
+	align-items:center;
+	font-size:1.03em;
+	font-weight:550;
+	color:var(--accent);
+	border-left:.27em solid;
+	margin: .6em 0 .3em;
+	padding:0 .3em 2px .4em;
+	line-height:1.16;
+	background: linear-gradient(#fff6,#fff6) left .4em bottom / calc(100% - 4em) 1px no-repeat;
+}
+.watch-module .config-heading:first-child { margin-top:0 }
+.watch-module .config-heading::after {
+	content:"";
+	position:absolute;
+	right:0;
+	bottom:-2px;
+	width:3.1em;
+	height:5px;
+	background:
+		linear-gradient(#fff7,#fff7) right center / 5px 5px no-repeat,
+		linear-gradient(90deg,transparent 15%,#fff7 15% 45%,transparent 45% 57%,#fff7 57% 95%,transparent 95%) left center / calc(100% - 12px) 2px no-repeat,
+		url("../../assets/studio-settings/setting_deco_line.png") left center / 68% 1px no-repeat;
+}
+.watch-module .config-item {
+	border:1px solid transparent;
+	border-radius:3px;
+	margin-inline:calc(var(--inset) * .68);
+	min-height:var(--row);
+	isolation:isolate;
+	padding:var(--gap) .8em var(--gap) calc(1em + .45 * var(--inset));
+	font-weight:500;
+	transition:background-color .15s,border-color .15s;
+}
+/* GameSettingPanel's ContentNode uses a sliced R2 frame and separate
+   contour, hatch and halftone layers. Anchor both ends to the actual row,
+   including when the user resizes a multiline field. */
+.watch-module .config-item::before,
+.watch-module .config-item::after {
+	content:"";
+	position:absolute;
+	inset:0;
+	pointer-events:none;
+	z-index:-1;
+}
+.watch-module .config-item::before {
+	border-image:url("../../assets/studio-settings/bg_common_r2_p2_02.png") 16 fill / calc(var(--row)*.16) / calc(var(--row)*.045);
+	opacity:.4;
+}
+.watch-module .config-item::after {
+	background:
+		url("../../assets/studio-settings/deco_settings_texture.png") left center / calc(var(--row)*1.27) 100% no-repeat,
+		url("../../assets/studio-settings/deco_settings_bg_contour.png") left calc(var(--row)*.27) center / calc(var(--row)*4.7) 100% no-repeat,
+		url("../../assets/studio-settings/deco_settings_mask_texture.png") right center / min(56%,calc(var(--row)*9.96)) 100% no-repeat;
+	opacity:.15;
+}
+.watch-module .config-item:hover { background-color:#ffffff0d; border-color:#ffffff70 }
+.watch-module .config-item.changed { border-left-color:var(--accent); box-shadow:inset 2px 0 var(--accent) }
+.watch-module .config-item:focus-within { border-color:var(--accent) }
+.watch-module .config-item :is(input:not([type=checkbox],[type=range]),select,textarea),
+.watch-module .settings-panel .config-button {
+	color-scheme:light;
+	min-height:var(--height);
+	font-size:.95em;
+	font-weight:500;
+	color:#222225;
+	border:0;
+	border-radius:60px;
+	background:var(--pill);
+	padding:4px 1em;
+	box-shadow:0 1px 3px #0005;
+}
+.watch-module .config-item :is(input:not([type=checkbox],[type=range]),textarea) { width:59%; flex:none }
+.watch-module .config-item.picture :is(input:not([type=checkbox],[type=range]),textarea) { width:48% }
+.watch-module:not(.expanded) .config-item.picture button span { display:none }
+.watch-module .config-item :is(input[type=number],input[type=date],select) { width:max(26%,145px); flex:none }
+.watch-module .config-item :is(input,textarea)::placeholder { color:#656568 }
+.watch-module .settings-panel .config-item textarea { border-radius:12px; padding-block:.5em; line-height:1.45 }
+.watch-module .settings-panel .config-item select {
+	cursor:pointer;
+	padding-inline:.9em;
+	border-inline-end:.4em solid transparent;
+}
+.watch-module .config-item select option { background:var(--pill); color:#252528 }
+@supports (appearance:base-select) {
+	.watch-module .settings-panel .config-item select,
+	.watch-module .config-item select::picker(select) {
+		appearance:base-select;
+	}
+	.watch-module .settings-panel .config-item select {
+		align-items:center;
+		background:var(--pill);
+		border-image:url("../../assets/studio-settings/bg_common_shadow_r32_p2.png") 38 54 fill / calc(var(--height)*.595) calc(var(--height)*.84) / calc(var(--height)*.125);
+		box-shadow:none;
+		border-inline-end:0;
+	}
+	.watch-module .config-item select::picker-icon {
+		content:"";
+		width:.65em;
+		height:.4em;
+		background:#444;
+		clip-path:polygon(0 0,100% 0,50% 100%);
+	}
+	.watch-module .config-item select:open::picker-icon { transform:rotate(180deg) }
+	.watch-module .config-item select::picker(select) {
+		border:none;
+		background:transparent;
+		border-image:url("../../assets/studio-settings/bg_setting_dropdown.png") 29 fill / 1.2em / .54em;
+		padding:.48em .22em;
+		color:#444;
+	}
+	.watch-module .config-item option {
+		align-items:center;
+		padding:.5em .85em;
+		background:transparent;
+		border-top:1px solid #4441;
+	}
+	.watch-module .config-item option:hover, .watch-module .config-item option:focus { background:#fffa }
+	.watch-module .config-item option:checked { background:#444c; color:#eee; box-shadow:inset 3px 0 white }
+	.watch-module .config-item option::checkmark { order:1; margin-inline-start:auto }
+}
+/* Original 399 × 20 track, 76 × 34 handle and a separate numeric readout. */
+.watch-module .config-slider {
+	--thumb:url("../../assets/studio-settings/bg_common_shadow_r10_p2_02.png") center / 100% 100% no-repeat;
+	--unit:calc(var(--height)/64);
+	width:clamp(132px,21%,250px);
+	flex:none;
+}
+.watch-module .config-slider::before,
+.watch-module .config-slider::after {
+	content:"";
+	position:absolute;
+	pointer-events:none;
+	width:100%;
+	height:calc(20 * var(--unit));
+	opacity:.2;
+	border-image:url("../../assets/studio-settings/bg_common_shadow_r4_p2.png") 11 16 fill / calc(10 * var(--unit)) calc(14 * var(--unit));
+}
+.watch-module .config-slider::after { clip-path:inset(0 calc(100% - var(--progress)) 0 0); opacity:.7 }
+.watch-module .config-item .config-slider input {
+	appearance:none;
+	height:var(--height);
+	position:relative;
+	z-index:1;
+	background:transparent;
+}
+.watch-module .config-slider input::-webkit-slider-thumb {
+	appearance:none;
+	background:var(--thumb);
+	width:calc(76 * var(--unit));
+	height:calc(34 * var(--unit));
+}
+.watch-module .config-slider input::-moz-range-thumb {
+	border:0;
+	background:var(--thumb);
+	width:calc(76 * var(--unit));
+	height:calc(34 * var(--unit));
+}
+.watch-module .config-slider input:active { cursor:grabbing }
+.watch-module .config-slider input:is(:active,:hover) { filter:drop-shadow(0 0 3px #ffffff50) }
+.watch-module .settings-panel .config-button { padding-inline:var(--button-x) }
+.watch-module .settings-panel .config-button:enabled:hover { outline:1px solid var(--pill); outline-offset:2px }
+.watch-module .config-actions { padding:calc(var(--gap) + 2px) calc(var(--inset) + 6px) 4px }
+.watch-module .config-actions .save:enabled { background:var(--accent) }
+.watch-module .config-actions button:first-child {
+	flex-direction:row-reverse;
+	background:var(--pill) url("../../assets/studio-settings/deco_settings_bg_contour.png") right center / auto 100% no-repeat;
+}
+@media (prefers-reduced-motion:no-preference) {
+	.watch-module .config-page:not([hidden]) { animation:config-enter 170ms cubic-bezier(.18,.7,.17,1) }
+	@keyframes config-enter { from { opacity:.35; transform:translateX(7px) } }
+}
+
+/* The phone layout follows the mobile shell, including on landscape devices. */
+.phone .config-strip { position:sticky; top:0; z-index:2; background:var(--bg); padding-block:6px }
+.phone .config-tabs { overflow-x:auto; gap:5px; scrollbar-width:none; padding:3px }
+.phone .config-tabs button {
+	display:flex;
+	align-items:center;
+	padding:0 15px;
+	border-radius:15px;
+	min-height:46px;
+	background:var(--soft);
+	font-size:14px;
+	font-weight:600;
+}
+.phone .config-tabs button[aria-selected=true] { background:var(--accent); color:var(--on-accent); border-radius:30px }
+.phone .config-tabs img { display:none }
+.phone .config-heading { margin:16px 12px 9px; color:var(--accent); font-size:1rem; font-weight:650 }
+.phone .config-item {
+	background:var(--panel);
+	padding:15px;
+	border-radius:6px;
+	font-weight:550;
+	gap:8px;
+	scroll-margin-block:80px;
+}
+.phone .config-heading + .config-item { border-top-left-radius:24px; border-top-right-radius:24px }
+.phone .config-item:not(:has(+ .config-item)) { border-bottom-left-radius:24px; border-bottom-right-radius:24px }
+.phone .config-item:has(textarea,input:not([type=checkbox],[type=range])) { flex-direction:column; align-items:stretch }
+.phone .config-item > :is(select,input[type=range]) { width:45%; flex:none }
+.phone .config-item > :is(input,select,textarea) { font-weight:400 }
+.phone .config-item small { margin-top:6px }
+.phone .config-item:has(input[type=range]) { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px }
+.phone .config-item:has(input[type=range]) > span:first-child { grid-column:1/-1 }
+.phone .config-item input[type=range] { min-height:44px; width:100% }
+.phone .config-item.picture { display:grid; grid-template-columns:minmax(0,1fr) auto }
+.phone .config-item.picture :is(input,textarea) { grid-column:1/-1 }
+.phone .config-item.picture .config-button { grid-column:2; grid-row:1; align-self:center; padding-inline:12px }
+.phone .config-actions {
+	display:grid;
+	grid-template-columns:repeat(3,minmax(0,1fr));
+	gap:5px;
+	padding:12px 0;
+	position:sticky;
+	bottom:calc(84px + env(safe-area-inset-bottom));
+	z-index:1;
+	background:var(--bg);
+}
+.phone .config-actions [role=status] { grid-column:1/-1; grid-row:1; margin:auto }
+.phone .config-button { padding:10px 8px; min-height:46px; font-size:14px }
+.phone .config-actions .save { background:var(--accent); color:var(--on-accent) }
+.phone .settings-panel .display-actions { bottom:calc(84px + env(safe-area-inset-bottom)) }
+@media (max-width:360px) {
+	.phone .config-actions .config-button svg { display:none }
+}
+@media (max-height:520px) {
+	.phone .settings-panel .display-actions, .phone .settings-panel .config-actions { position:static }
+}

@@ -1,0 +1,49 @@
+/* 只在外层面板采样背景，避免正文、标签和代码块反复模糊。 */
+:root {
+    --glass-opacity: 80%;
+    --glass-blur: 16px;
+    --glass-panel-opacity: 88%;
+    --card-shadow: 0 2px 5px rgb(0 0 0 / 4%), 0 7px 22px rgb(0 0 0 / 6%);
+}
+
+:root.dark {
+    --card-shadow: 0 2px 6px rgb(0 0 0 / 18%), 0 8px 24px rgb(0 0 0 / 22%);
+}
+
+/* 阴影由外层承担，保留封面裁切和圆角。 */
+#main-grid :is(.card-base, .card-base-transparent, .post-shell):not(#post-container) {
+    box-shadow: var(--card-shadow);
+}
+
+#content-column {
+    overflow-clip-margin: 14px;
+}
+
+.article-title {
+    color: var(--article-title-color);
+}
+
+a.article-title:hover, a:hover .article-title {
+    color: color-mix(in srgb, var(--article-title-color) 80%, var(--primary));
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    html:not(.dark) :is(.card-base, .card-base-transparent, .btn-card, .float-panel, .dropdown-content, #floating-music-panel):not(#navbar > div) {
+        -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(120%);
+        backdrop-filter: blur(var(--glass-blur)) saturate(120%);
+    }
+
+    html:not(.dark) :is(.card-base, .btn-card):not(#navbar > div, .toggled, .floating-btn:hover, .btn-card:hover, .btn-card:active) {
+        background-color: color-mix(in srgb, var(--card-bg) var(--glass-opacity), transparent);
+    }
+
+    html:not(.dark) :is(.float-panel, .dropdown-content, #floating-music-panel) {
+        background-color: color-mix(in srgb, var(--float-panel-bg) var(--glass-panel-opacity), transparent);
+    }
+
+    /* 导航栏使用独立伪元素，避免阻断下拉菜单的背景采样。 */
+    html:not(.dark) #navbar > div {
+        background-color: color-mix(in srgb, var(--card-bg) var(--glass-opacity), transparent);
+        --navbar-surface-blur: var(--navbar-glass-blur, var(--glass-blur));
+    }
+}

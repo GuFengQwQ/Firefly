@@ -1,0 +1,227 @@
+---
+import type { MarkdownHeading } from "astro";
+import { Icon } from "astro-icon/components";
+import { siteConfig } from "@/config";
+import { musicPlayerConfig } from "@/config/musicConfig";
+import I18nKey from "@/i18n/i18nKey";
+import { i18n } from "@/i18n/translation";
+import BackToComment from "./BackToComment.astro";
+import BackToHome from "./BackToHome.astro";
+import BackToTop from "./BackToTop.astro";
+import FloatingMusic from "./FloatingMusic.astro";
+import FloatingTOC from "./FloatingTOC.astro";
+import ImmersiveReading from "./ImmersiveReading.astro";
+import ImmersiveTOC from "./ImmersiveTOC.astro";
+
+interface Props {
+	headings?: MarkdownHeading[];
+	encrypted?: boolean;
+}
+
+const { headings, encrypted } = Astro.props;
+const immersiveReadingEnabled =
+	siteConfig.post.immersiveReading?.enable !== false;
+---
+
+<div class="floating-controls-container">
+  <button id="floating-more-btn" type="button" aria-expanded="false"
+    aria-controls="floating-actions" aria-label={i18n(I18nKey.more)}>
+    <Icon name="material-symbols:more-horiz" class="open-icon" />
+    <Icon name="material-symbols:close" class="close-icon" />
+  </button>
+  <div id="floating-actions">
+    <BackToTop />
+    {musicPlayerConfig.showFloatingPlayer && <FloatingMusic />}
+    <BackToHome />
+    <BackToComment />
+    {immersiveReadingEnabled && (
+      <>
+        <ImmersiveReading />
+        <ImmersiveTOC headings={headings ?? []} encrypted={encrypted} />
+      </>
+    )}
+    <FloatingTOC headings={headings ?? []} encrypted={encrypted} />
+  </div>
+</div>
+
+<script>
+  import { BANNER_HEIGHT } from "@/constants/constants";
+
+  // Swup 保留菜单和播放器，但会替换浮动目录，且可能再次执行脚本。
+  function setupFloatingControls() {
+    const trigger = document.querySelector<HTMLButtonElement>("#floating-more-btn");
+    if (!trigger || trigger.dataset.initialized) return;
+    trigger.dataset.initialized = "true";
+
+    const controls = trigger.parentElement!;
+    const player = controls.querySelector<HTMLElement>("#floating-music-panel");
+    const outlineOpen = () => window.FloatingTOC?.panel?.classList.contains("show");
+
+    const collapse = () => {
+      if (trigger.ariaExpanded !== "true") return;
+      if (player?.matches(":popover-open")) player.hidePopover();
+      if (outlineOpen()) window.toggleFloatingTOC();
+      trigger.ariaExpanded = "false";
+    };
+
+    // 复用原回顶按钮的阈值。短页面滚不到该位置时仍可打开菜单。
+    const syncVisibility = () => {
+      const threshold = window.innerHeight * (BANNER_HEIGHT / 100);
+      const visible = window.scrollY > threshold ||
+        (window.scrollY > 8 && document.documentElement.scrollHeight <= window.innerHeight + threshold);
+      trigger.toggleAttribute("data-visible", visible);
+      if (!visible) collapse();
+    };
+    window.addEventListener("scroll", syncVisibility, { passive: true });
+    window.addEventListener("resize", syncVisibility);
+    window.addEventListener("pageshow", syncVisibility);
+    syncVisibility();
+
+    trigger.addEventListener("click", () => {
+      if (trigger.ariaExpanded === "true") collapse();
+      else trigger.ariaExpanded = "true";
+    });
+    player?.addEventListener("beforetoggle", (event) => {
+      if ((event as ToggleEvent).newState === "open" && outlineOpen()) {
+        window.toggleFloatingTOC();
+      }
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (!controls.contains(event.target as Node)) collapse();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || trigger.ariaExpanded !== "true") return;
+      if (player?.matches(":popover-open")) return;
+      if (outlineOpen()) {
+        window.toggleFloatingTOC();
+        window.FloatingTOC.btn?.querySelector("button")?.focus();
+      } else {
+        collapse();
+        trigger.focus();
+      }
+    });
+    controls.addEventListener("click", (event) => {
+      const target = event.target as Element;
+      if (target.closest("#back-to-top-btn, #back-to-comment-btn, #back-to-home-btn")) {
+        collapse();
+      }
+    });
+    document.addEventListener("swup:contentReplaced", collapse);
+  }
+
+  setupFloatingControls();
+</script>
+
+<style>
+  .floating-controls-container {
+    --tool-size: 3rem;
+    --tool-gap: 0.5rem;
+    --tool-edge: max(1rem, env(safe-area-inset-right));
+    --tool-bottom: max(4rem, env(safe-area-inset-bottom));
+    --panel-edge: calc(var(--tool-size) + var(--tool-edge) + 0.75rem);
+    --panel-height: calc(100dvh - var(--tool-bottom) - max(1rem, env(safe-area-inset-top)));
+    position: fixed;
+    z-index: 1000;
+    right: var(--tool-edge);
+    bottom: var(--tool-bottom);
+    pointer-events: none;
+  }
+
+  .floating-controls-container, #floating-actions {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: var(--tool-gap);
+  }
+
+  #floating-more-btn, #floating-actions :global(.floating-btn) {
+    width: var(--tool-size);
+    height: var(--tool-size);
+    border: 1px solid var(--line-divider);
+    border-radius: 50% !important;
+    box-shadow: var(--card-shadow);
+    color: var(--btn-content);
+    background: var(--card-bg);
+    pointer-events: auto;
+  }
+  #floating-more-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    cursor: pointer;
+    font-size: 1.65rem;
+  }
+  #floating-more-btn :global(svg) {
+    flex-shrink: 0;
+  }
+  #floating-more-btn:not([data-visible]) {
+    width: 0;
+    height: 0;
+    border-width: 0;
+    transform: scale(0.5);
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+  #floating-more-btn:not([data-visible]) :global(svg) {
+    opacity: 0;
+  }
+  #floating-more-btn:hover, #floating-actions :global(.floating-btn:hover) {
+    background: var(--btn-card-bg-hover);
+  }
+  #floating-more-btn[aria-expanded="false"] :global(.close-icon),
+  #floating-more-btn[aria-expanded="true"] :global(.open-icon),
+  #floating-actions :global(.floating-btn.hide),
+  #floating-actions :global(#floating-toc-wrapper:has(#floating-toc-btn.hide)),
+  #floating-more-btn[aria-expanded="false"] + #floating-actions :global(.floating-btn),
+  #floating-more-btn[aria-expanded="false"] + #floating-actions :global(#floating-toc-wrapper) {
+    display: none;
+  }
+
+  #floating-actions :global(#floating-toc-panel) {
+    position: fixed;
+    inset: auto var(--panel-edge) var(--tool-bottom) auto;
+    width: min(21rem, 100dvw - var(--panel-edge) - max(1rem, env(safe-area-inset-left)));
+    max-height: min(var(--floating-toc-max-h), var(--panel-height));
+  }
+  #floating-actions :global(.toc-scroll-container) {
+    max-height: calc(min(var(--floating-toc-max-h), var(--panel-height)) - 1.5rem);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    /* 和 FloatingButton 的 .hide 一致，按钮先展开，图标稍后出现。 */
+    #floating-more-btn {
+      transition-property: width, height, border-width, transform, opacity, visibility, background-color;
+      transition-duration: 300ms;
+      transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    #floating-more-btn :global(svg) {
+      transition: opacity 200ms ease 100ms;
+    }
+    #floating-more-btn:not([data-visible]) :global(svg) {
+      transition: opacity 100ms ease;
+    }
+    #floating-more-btn[aria-expanded="true"] + #floating-actions :global(.floating-btn) {
+      animation: reveal-action 180ms ease-out;
+    }
+    @keyframes reveal-action {
+      from { opacity: 0; transform: translateY(8px) scale(0.85); }
+    }
+  }
+  @media (max-width: 767px) {
+    .floating-controls-container {
+      --tool-edge: max(0.75rem, env(safe-area-inset-right));
+      --tool-size: 42px;
+    }
+  }
+  @media (max-height: 480px) {
+    .floating-controls-container {
+      --tool-bottom: max(0.75rem, env(safe-area-inset-bottom));
+      --tool-gap: 4px;
+      --tool-size: clamp(28px, (var(--panel-height) - 20px) / 6, 42px);
+    }
+  }
+</style>

@@ -1,0 +1,45 @@
+---
+import Markdown from "@/components/common/Markdown.astro";
+import { expressiveCodeConfig, siteConfig } from "@/config";
+import "@/styles/main.css";
+import "@/styles/variables.styl";
+import "@rehype-callouts-theme";
+import "katex/dist/katex.min.css";
+import "rehype-code-group/styles.css";
+import "@/styles/expressive-code.css";
+import "./preview-code.css";
+
+// Empty document only. The authenticated editor writes into this sandbox.
+export const prerender = true;
+---
+<!doctype html>
+<html lang="zh-CN"
+  data-theme={expressiveCodeConfig.lightTheme}
+  data-light={expressiveCodeConfig.lightTheme}
+  data-dark={expressiveCodeConfig.darkTheme}
+  style={`--dark-hue:${siteConfig.themeColor.hue};--light-hue:${siteConfig.themeColor.lightHue ?? siteConfig.themeColor.hue}`}
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https:; media-src 'self' https:; form-action 'none'; base-uri 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>正文预览</title>
+  </head>
+  <body>
+    <Markdown class="studio-body"><slot /></Markdown>
+  </body>
+</html>
+
+<style is:global>
+  html { scroll-behavior: auto; }
+  body { padding: 1.5rem; background: var(--card-bg); }
+  .studio-body { max-width: 52rem !important; margin: auto; }
+  .studio-body .expressive-code .ec-collapse__content { max-height: none !important; }
+  .studio-body :is(.ec-collapse__toggle, .ec-collapse__gradient, .copy, .diagram-controls) { display: none; }
+  .studio-body .katex-display { overflow: auto; padding-block: .3rem; }
+  .studio-body .rehype-code-group [hidden] { display: none !important; }
+  .studio-body :is(.mermaid-diagram,.plantuml-diagram) img { display: block; margin: 1rem auto; max-height: 420px; max-width: 100%; }
+  .studio-body :is(.mermaid-diagram,.plantuml-diagram) pre { padding: .75rem; overflow: auto; background: var(--codeblock-bg); }
+</style>

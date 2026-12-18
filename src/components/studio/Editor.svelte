@@ -1,0 +1,516 @@
+<script lang="ts">
+import { startCompletion } from "@codemirror/autocomplete";
+import { redo, undo } from "@codemirror/commands";
+import { StateEffect } from "@codemirror/state";
+import { EditorView, gutters, tooltips } from "@codemirror/view";
+import {
+	Bold,
+	Braces,
+	Check,
+	CodeXml,
+	Columns2,
+	Download,
+	ExternalLink,
+	Eye,
+	FileInput,
+	Heading2,
+	Image,
+	Italic,
+	Link,
+	Paperclip,
+	PenLine,
+	Redo2,
+	Rows2,
+	Save,
+	Send,
+	Sigma,
+	SlidersHorizontal,
+	Undo2,
+	X,
+} from "lucide-svelte";
+import { onMount, tick } from "svelte";
+import { api, type Post, toast } from "./client";
+import EditorPreview from "./EditorPreview.svelte";
+import { createEditor, wrap } from "./editor-code";
+import {
+	downloadMarkdown,
+	emptyPost,
+	MAX_BODY,
+	parseTags,
+	readMarkdown,
+} from "./editor-files";
+import Media from "./Media.svelte";
+import type { FileMedia, MediaKind } from "./media-types";
+import { blogUrl } from "./urls";
+import "./editor.css";
+
+let { id, onsaved }: { id?: number; onsaved: (post: Post) => void } = $props();
+let mobile = $state(false);
+let shell = $state<HTMLDivElement>();
+let maximized = $state(false);
+let selectedMode = $state<"edit" | "split" | "preview">();
+const mode = $derived(selectedMode ?? (maximized ? "split" : "edit"));
+let post = $state<Post>(emptyPost());
+let assetRoot = $state<string>();
+let tags = $state("");
+let seriesOptions = $state<{ id: number; name: string }[]>([]);
+let expanded = $state(false);
+let editor = $state.raw<EditorView>();
+let host = $state<HTMLDivElement>();
+let fileInput = $state<HTMLInputElement>();
+let title = $state<HTMLInputElement>();
+let dialog = $state<HTMLDialogElement>();
+let picker = $state<MediaKind | "cover" | null>(null);
+let ready = $state(false);
+let loadError = $state("");
+let busy = $state("");
+let backup = $state<Post | null>(null);
+let lastBackup: string | null = null;
+let backupMessage = $state("");
+let saved = $state("");
+let disposed = false;
+const current = $derived(JSON.stringify({ ...post, tags: parseTags(tags) }));
+const dirty = $derived(ready && saved !== current);
+const backupKey = $derived(`firefly:editor:${post.id || "new"}`);
+const words = $derived(post.body.replace(/\s/g, "").length);
+const published = $derived(post.id > 0 && !post.draft);
+const liveSlug = $derived(published && saved ? JSON.parse(saved).slug : "");
+
+const formats = [
+	{ label: "二级标题", icon: Heading2, left: "## ", right: "", sample: "标题" },
+	{
+		label: "加粗 (Ctrl+B)",
+		icon: Bold,
+		left: "**",
+		right: "**",
+		sample: "加粗文字",
+	},
+	{
+		label: "斜体 (Ctrl+I)",
+		icon: Italic,
+		left: "*",
+		right: "*",
+		sample: "斜体文字",
+	},
+	{
+		label: "链接 (Ctrl+K)",
+		icon: Link,
+		left: "[",
+		right: "](https://)",
+		sample: "链接文字",
+	},
+	{ label: "行内公式", icon: Sigma, left: "$", right: "$", sample: "x" },
+	{
+		label: "代码块",
+		icon: CodeXml,
+		left: "```cpp\n",
+		right: "\n```",
+		sample: "代码",
+	},
+];
+
+function message(error: unknown) {
+	return error instanceof Error ? error.message : "操作失败，请重试";
+}
+
+function applyPost({ assetRoot: root, ...data }: Post) {
+	// The attachment directory is managed by the server, never exported in YAML.
+	if (data.id) assetRoot ??= root ?? data.slug;
+	post = data;
+	tags = data.tags.join(", ");
+	if (editor && editor.state.doc.toString() !== data.body) {
+		editor.dispatch({
+			changes: { from: 0, to: editor.state.doc.length, insert: data.body },
+			selection: { anchor: 0 },
+			scrollIntoView: true,
+		});
+	}
+}
+
+async function initialize() {
+	loadError = "";
+	try {
+		if (id) applyPost(await api<Post>(`/posts/${id}`));
+		if (disposed) return;
+		saved = current;
+		try {
+			lastBackup = localStorage.getItem(backupKey);
+			if (lastBackup && lastBackup !== current) backup = JSON.parse(lastBackup);
+		} catch {
+			backupMessage = "浏览器未允许本地保存";
+		}
+		ready = true;
+		await tick();
+		if (disposed || !host) return;
+		editor = createEditor(host, post.body, {
+			mobile,
+			onChange: (value) => {
+				post.body = value;
+			},
+			onFile: (file) => void receiveFile(file),
+		});
+		if (!mobile && shell) {
+			const panel = shell;
+			// The dial is a projected, clipped surface. Limit suggestions to its
+			// bounds instead of using the whole browser viewport as free space.
+			editor.dispatch({
+				effects: StateEffect.appendConfig.of([
+					// A sticky gutter's projected edge can cover the first columns
+					// in CodeMirror's geometry checks. Lines wrap here anyway.
+					gutters({ fixed: false }),
+					tooltips({
+						position: "absolute",
+						tooltipSpace: () => {
+							const { left, right, top, bottom, height } =
+								panel.getBoundingClientRect();
+							return {
+								left,
+								right,
+								top: top + height * 0.07,
+								bottom: bottom - height * 0.09,
+							};
+						},
+					}),
+					EditorView.scrollHandler.of((view, range) => {
+						if (range.head !== 0) return false;
+						view.scrollDOM.scrollTop = 0;
+						return true;
+					}),
+				]),
+			});
+		}
+	} catch (reason) {
+		loadError = message(reason);
+	}
+}
+
+function writeBackup() {
+	if (!ready || backup) return;
+	try {
+		// Don't overwrite a different tab's edits or clear them on pagehide.
+		if (localStorage.getItem(backupKey) !== lastBackup) {
+			if (dirty) backupMessage = "其他标签页正在暂存，请手动保存或导出";
+			return;
+		}
+		if (dirty) {
+			localStorage.setItem(backupKey, current);
+			lastBackup = current;
+			backupMessage = "已暂存到本机";
+		} else {
+			if (lastBackup) localStorage.removeItem(backupKey);
+			lastBackup = null;
+			backupMessage = "";
+		}
+	} catch {
+		backupMessage = "本机暂存失败，请导出文件";
+	}
+}
+
+$effect(() => {
+	// Coalesce editor and metadata changes. Also flush on pagehide and unmount.
+	const snapshot = current;
+	if (!ready || backup) return;
+	if (snapshot !== saved) backupMessage = "未保存";
+	const timer = window.setTimeout(writeBackup, 550);
+	return () => clearTimeout(timer);
+});
+
+function resolveBackup(restore: boolean) {
+	if (restore && backup) {
+		applyPost({
+			...backup,
+			id: post.id,
+			updated: post.updated,
+			draft: post.draft,
+		});
+	}
+	backup = null;
+	writeBackup();
+}
+
+$effect(() => {
+	if (!expanded) return;
+	const request = new AbortController();
+	api<typeof seriesOptions>("/series", { signal: request.signal })
+		.then((items) => {
+			if (!request.signal.aborted) seriesOptions = items;
+		})
+		.catch(() => {
+			if (!request.signal.aborted)
+				toast("系列列表加载失败，仍可直接输入系列名", "error");
+		});
+	return () => request.abort();
+});
+
+// In the dial, leave the full writing width to the source. A maximized
+// editor can show both panes. An explicit tab selection always wins.
+$effect(() => {
+	const module = shell?.closest(".watch-module");
+	if (!module || mobile) return;
+	const measure = () => {
+		maximized = module.classList.contains("expanded");
+	};
+	measure();
+	const observer = new MutationObserver(measure);
+	observer.observe(module, { attributes: true, attributeFilter: ["class"] });
+	return () => observer.disconnect();
+});
+
+onMount(() => {
+	mobile = document.documentElement.dataset.device === "mobile";
+	void initialize();
+	return () => {
+		disposed = true;
+		writeBackup();
+		editor?.destroy();
+	};
+});
+
+async function save(draft: boolean) {
+	if (!ready || busy || backup) return;
+	if (!post.title.trim()) {
+		title?.focus();
+		toast("请填写文章标题", "error");
+		return;
+	}
+	if (new TextEncoder().encode(post.body).length > MAX_BODY) {
+		toast("Markdown 正文不能超过 1 MiB", "error");
+		return;
+	}
+	if (
+		published &&
+		draft &&
+		!confirm("转为草稿后，访客将无法打开原文章。确认继续吗？")
+	)
+		return;
+	busy = "正在保存…";
+	const key = backupKey;
+	const payload = {
+		...JSON.parse(current),
+		seriesOrder: post.seriesOrder ?? null,
+		draft,
+	};
+	try {
+		const data = await api<Post>(post.id ? `/posts/${post.id}` : "/posts", {
+			method: post.id ? "PUT" : "POST",
+			body: JSON.stringify(payload),
+		});
+		if (disposed) return;
+		applyPost(data);
+		saved = current;
+		backupMessage = "";
+		try {
+			if (lastBackup && localStorage.getItem(key) === lastBackup)
+				localStorage.removeItem(key);
+			lastBackup = null;
+		} catch {
+			/* Storage is optional. */
+		}
+		onsaved(data);
+		toast(draft ? "草稿已保存" : "文章已发布");
+	} catch (reason) {
+		toast(message(reason), "error");
+	} finally {
+		busy = "";
+	}
+}
+
+function shortcut(event: KeyboardEvent) {
+	if (!ready || busy || backup || picker || event.isComposing) return;
+	if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+		event.preventDefault();
+		void save(!published);
+	}
+}
+
+async function receiveFile(file: File) {
+	if (busy || !ready || backup) return;
+	try {
+		if (/\.(?:md|markdown)$/i.test(file.name)) {
+			if (file.size > MAX_BODY + 64 * 1024)
+				throw new Error("文件过大，请将正文控制在 1 MiB 以内。");
+			busy = "正在导入…";
+			const { post: incoming, ignored } = readMarkdown(
+				file.name,
+				await file.text(),
+			);
+			if (disposed) return;
+			const notes = [];
+			if (post.id || dirty) notes.push("导入将替换当前标题、正文和文章设置。");
+			if (ignored.length)
+				notes.push(`不支持的字段将被忽略：${ignored.join("、")}。`);
+			if (notes.length && !confirm(`${notes.join("\n")}\n继续导入吗？`)) return;
+			if (post.id) {
+				incoming.id = post.id;
+				incoming.slug = post.slug;
+				incoming.updated = post.updated;
+				incoming.draft = post.draft;
+				incoming.published ||= post.published;
+			}
+			applyPost(incoming);
+			expanded = true;
+			toast("已导入 Markdown，请核对设置和图片路径");
+			return;
+		}
+		const kind = file.type.startsWith("image/") ? "images" : "files";
+		busy = "正在上传…";
+		const form = new FormData();
+		form.append("file", file);
+		const media = await api<FileMedia>(`/media?kind=${kind}`, {
+			method: "POST",
+			body: form,
+		});
+		if (!disposed) insertMedia(media);
+	} catch (reason) {
+		toast(message(reason), "error");
+	} finally {
+		busy = "";
+	}
+}
+
+function pick(kind: typeof picker) {
+	picker = kind;
+	dialog?.showModal();
+}
+
+function insertMedia(item: FileMedia) {
+	if (picker === "cover") {
+		post.image = item.url;
+	} else if (editor) {
+		editor.dispatch(editor.state.replaceSelection(item.markdown), {
+			scrollIntoView: true,
+		});
+		editor.focus();
+	}
+	if (dialog?.open) dialog.close();
+}
+
+function complete() {
+	if (!editor) return;
+	editor.focus();
+	startCompletion(editor);
+}
+</script>
+
+<svelte:window onkeydown={shortcut} onpagehide={writeBackup} />
+
+{#if loadError}
+	<div class="panel row" role="alert">{loadError}<button class="btn" onclick={initialize}>重试</button></div>
+{:else if !ready}
+	<div class="empty" role="status">正在读取文章…</div>
+{:else}
+	<div class="ff-editor" bind:this={shell} class:meta-open={expanded}>
+		{#if backup}
+			<div class="panel toolbar recovery">
+				<span>本机有未保存的《{backup.title || "未命名文章"}》{backup.updated !== post.updated ? "，服务器版本已更改，请核对后再保存。" : ""}</span>
+				<div class="row">
+					<button class="btn" onclick={() => resolveBackup(false)}>丢弃暂存</button>
+					<button class="btn primary" onclick={() => resolveBackup(true)}>恢复编辑</button>
+				</div>
+			</div>
+		{/if}
+		<div class="actions toolbar" inert={Boolean(busy || backup)}>
+			<div class="row">
+				<input hidden bind:this={fileInput} type="file" accept=".md,.markdown" onchange={(event) => {
+					const file = event.currentTarget.files?.[0];
+					event.currentTarget.value = "";
+					if (file) void receiveFile(file);
+				}} />
+				<button class="btn" onclick={() => fileInput?.click()}><FileInput size={17}/>导入 .md</button>
+				<button class="btn" onclick={() => downloadMarkdown(JSON.parse(current))}><Download size={17}/>导出</button>
+			</div>
+			<div class="row">
+				<button class="btn" onclick={() => save(true)}><Save size={17}/>{published ? "转为草稿" : "存草稿"}</button>
+				<button class="btn primary" onclick={() => save(false)}><Send size={17}/>{published ? "更新发布" : "发布文章"}</button>
+			</div>
+		</div>
+		<div class="panel paper" inert={Boolean(busy || backup)}>
+			<div class="title-row">
+				<input class="article-title" aria-label="文章标题" bind:this={title} bind:value={post.title} placeholder="文章标题" maxlength={200}/>
+				<button class="btn tune" aria-expanded={expanded} onclick={() => expanded = !expanded}>
+					{#if expanded && !mobile}
+						<Check size={17}/>完成设置
+					{:else}
+						<SlidersHorizontal size={17}/>文章设置
+					{/if}
+				</button>
+			</div>
+			{#if expanded}
+				<div class="post-meta">
+					<label class="field full">摘要<textarea rows="2" bind:value={post.description} placeholder="文章卡片与搜索结果中的简短描述"></textarea></label>
+					<label class="field">文章路径<input bind:value={post.slug} maxlength={180} placeholder={mobile ? "留空自动生成，如 infra/caddy" : "留空自动生成"}/></label>
+					<label class="field">发布日期<input type="date" value={post.published?.slice(0, 10) ?? ""} onchange={(event) => post.published = event.currentTarget.value}/></label>
+					<label class="field">分类<input bind:value={post.category} placeholder="填写文章分类"/></label>
+					<label class="field">标签<input bind:value={tags} placeholder="用逗号分隔"/></label>
+					<label class="field">系列<input bind:value={post.series} list="post-series" placeholder="选择或输入新系列"/></label>
+					<datalist id="post-series">
+						{#each seriesOptions as item (item.id)}
+							<option value={item.name}></option>
+						{/each}
+					</datalist>
+					<label class="field">系列顺序<input type="number" step="1" bind:value={post.seriesOrder}/></label>
+					<div class="cover">
+						<label class="field">封面<input bind:value={post.image} placeholder={mobile ? "/gallery/…、https://… 或 api" : "图片路径、网址或 api"}/></label>
+						<button class="btn" aria-label="选择封面" title="选择封面" onclick={() => pick("cover")}><Image size={18}/></button>
+					</div>
+					<label class="pin"><input type="checkbox" bind:checked={post.pinned}/>置顶文章</label>
+				</div>
+			{/if}
+			<div class="mode-bar">
+				<div class="modes">
+					<button aria-pressed={mode === "edit"} onclick={() => selectedMode = "edit"}><PenLine size={16}/>编辑</button>
+					<button aria-pressed={mode === "split"} onclick={() => selectedMode = "split"}>
+						{#if mobile}<Rows2 size={16}/>对照{:else}<Columns2 size={16}/>分栏{/if}
+					</button>
+					<button aria-pressed={mode === "preview"} onclick={() => selectedMode = "preview"}><Eye size={16}/>预览</button>
+				</div>
+				<div class="state">
+					{#if published}
+						<a href={blogUrl(`/posts/${liveSlug}/`)} target="_blank" rel="noopener noreferrer">已发布<ExternalLink size={14}/></a>
+					{:else if post.id}
+						<span>草稿</span>
+					{/if}
+					{#if !mobile}<small>{words.toLocaleString()} 字符</small>{/if}
+				</div>
+			</div>
+			<div class="writing-area" class:split={mode === "split"}>
+				<div class="source-pane" class:offscreen={mode === "preview"}>
+					<div class="tools">
+						<button title="语法补全 (Ctrl+Space)" aria-label="语法补全" onclick={complete}><Braces size={17}/>语法</button>
+						<button title="插入图片" aria-label="插入图片" onclick={() => pick("images")}><Image size={17}/></button>
+						<button title="插入附件" aria-label="插入附件" onclick={() => pick("files")}><Paperclip size={17}/></button>
+						<span></span>
+						{#each formats as { icon: Icon, label, left, right, sample }}
+							<button title={label} aria-label={label} onclick={() => editor && wrap(editor, left, right, sample)}><Icon size={17}/></button>
+						{/each}
+						<span></span>
+						<button title="撤销" aria-label="撤销" onclick={() => editor && undo(editor)}><Undo2 size={17}/></button>
+						<button title="重做" aria-label="重做" onclick={() => editor && redo(editor)}><Redo2 size={17}/></button>
+					</div>
+					<div class="editor-host" bind:this={host}></div>
+				</div>
+				{#if mode !== "edit"}
+					<EditorPreview body={post.body} slug={post.slug} {assetRoot} source={mode === "split" ? editor?.scrollDOM : undefined}/>
+				{/if}
+			</div>
+		</div>
+		<div class="foot">
+			<small role="status">
+				{#if !dirty && post.id && !busy}<Check size={15}/>{/if}
+				{busy || backupMessage || (post.id ? "已保存" : "新文章")}
+			</small>
+			{#if mobile}
+				<small>{words.toLocaleString()} 字符</small>
+			{:else}
+				<small><kbd>/</kbd> 补全语法<span>粘贴或拖入图片</span><kbd>Ctrl+S</kbd> {published ? "更新发布" : "存草稿"}</small>
+			{/if}
+		</div>
+		<dialog class="media-picker" bind:this={dialog} onclose={() => { picker = null; }} aria-label="选择媒体">
+			<div class="toolbar">
+				<h3>{picker === "cover" ? "选择封面" : picker === "images" ? "插入图片" : "插入附件"}</h3>
+				<button class="btn" aria-label="关闭媒体选择" onclick={() => dialog?.close()}><X size={19}/></button>
+			</div>
+			{#if picker}<Media mode={picker === "cover" ? "images" : picker} onPick={insertMedia}/>{/if}
+		</dialog>
+	</div>
+{/if}

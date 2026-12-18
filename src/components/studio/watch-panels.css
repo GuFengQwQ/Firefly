@@ -1,0 +1,202 @@
+/* Only the desktop dial mounts .watch-module. Dialogs inherit its tokens. */
+.watch-module {
+	--silver: linear-gradient(177deg, #efefed 0%, #dad9d7 52%, #cbc9c7 100%);
+	--ink: #f4f3ef;
+	--muted: #c1c1bd;
+	--panel: var(--silver);
+	--soft: #ffffff20;
+	--line: #ffffff45;
+	--accent: #ffdd52;
+	--on-accent: #191919;
+	--radius: 2px;
+	--danger: #ff9480;
+	--control: #1c1c1e;
+	--control-ink: #f4f3ef;
+	--notch: polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%);
+	--bar-mark: linear-gradient(to right,#242426 0 30px,transparent 30px 33px,#242426 33px 37px,transparent 37px 40px,#242426 40px 42px,transparent 42px 45px,#242426 45px 46px);
+	color: var(--ink);
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+	text-align: left;
+	line-height: 1.35;
+	user-select: text;
+	scrollbar-color: var(--accent) #15151788;
+	scrollbar-width: thin;
+}
+
+.watch-module :is(.stack,.row,.toolbar) { gap: 6px; }
+.watch-module .field { gap: 4px; font-size: 13px; }
+.watch-module .muted { font-size: 12px; font-weight: 500; }
+.watch-module .panel,
+.watch-module .silver {
+	--ink: #1a1918;
+	--muted: #535250;
+	--soft: #0001;
+	--line: #0003;
+	--danger: #962920;
+	border: none;
+	border-radius: 0;
+	box-shadow: 0 2px #0c0d0d;
+	background: var(--silver);
+	color: var(--ink);
+	padding: 10px 14px;
+}
+.watch-module input:not([type=checkbox],[type=radio],[type=range],[type=file]),
+.watch-module textarea,
+.watch-module select {
+	font-size: 13px;
+	font-weight: 500;
+	padding: 5px 9px;
+	min-height: 30px;
+	background: var(--control);
+	color: var(--control-ink);
+	border: 1px solid #fff3;
+	border-radius: 1px;
+}
+.watch-module input::placeholder,
+.watch-module textarea::placeholder { color: #b5b5b3; }
+.watch-module select option { background: var(--control); }
+.watch-module :is(input,select,textarea):focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 0;
+}
+.watch-module .btn {
+	background: var(--silver);
+	color: #1b1a19;
+	border: 0;
+	border-radius: 1px;
+	font-size: 12px;
+	font-weight: 700;
+	min-height: 28px;
+	padding: 5px 9px;
+	gap: 5px;
+	line-height: 1.25;
+	box-shadow: inset 0 0 0 1px #fff6, 0 1px 1px #0002;
+	user-select: none;
+}
+.watch-module :where(.silver,.panel) .btn { background: #fff9; }
+.watch-module .btn.primary { background: var(--accent); color: var(--on-accent); }
+.watch-module .btn.danger { background: #ffeae3; color: #902508; }
+.watch-module .btn:hover:not(:disabled),
+.watch-module .btn:focus-visible { background: #fff3b3; box-shadow: inset 0 0 0 2px var(--accent); }
+.watch-module .btn.danger:hover:not(:disabled) { background: #ad330f; color: white; box-shadow: none; }
+.watch-module .badge { min-height: 16px; padding: 2px 6px; font-size: 11px; border-radius: 1px; }
+.watch-module .empty { padding: 30px 16px; color: var(--muted); }
+.watch-module .filters {
+	display: flex;
+	gap: 3px;
+	flex-wrap: nowrap;
+}
+.watch-module .filters .btn {
+	flex: 1;
+	background: #1c1c1ee6;
+	color: #ecebe9;
+	box-shadow: inset 0 -2px #fff5;
+}
+.watch-module .filters .btn.primary {
+	background: var(--accent);
+	color: var(--on-accent);
+	box-shadow: none;
+}
+.watch-module .filters .btn:hover:not(:disabled) { color: var(--on-accent); }
+.watch-module .social-search { max-width: none; }
+.watch-module .social-search svg { left: 10px; width: 16px; color: #fafafa; }
+.watch-module .social-search input[type=search] { width: 100%; padding-left: 34px; }
+.watch-module .social-list.panel {
+	padding: 0;
+	background: transparent;
+	box-shadow: none;
+	display: grid;
+	grid-template-columns: minmax(0,1fr);
+	gap: 5px;
+}
+.watch-module .social-list article,
+.watch-module .social-list .empty,
+.watch-module .system-panel .metric {
+	background: var(--bar-mark) left 13px top 5px / 46px 3px no-repeat, var(--silver);
+	clip-path: var(--notch);
+	border: 0;
+	min-width: 0;
+	padding: 12px 13px 7px;
+	gap: 10px;
+	color: #1a1918;
+}
+.watch-module .social-list article:hover,
+.watch-module .system-panel .metric:hover {
+	box-shadow: inset 4px 0 var(--accent), inset 0 0 32px #fffc;
+}
+.watch-module .social-list .social-content { gap: 3px; min-width: 0; }
+.watch-module .social-list strong { font-size: 15px; font-weight: 700; }
+.watch-module .social-list .social-actions { gap: 3px; }
+.watch-module .social-list .social-actions .btn { padding: 4px 7px; }
+.watch-module .social-list .cover { width: 62px; aspect-ratio: 1.22; }
+.watch-module .social-list .face { width: 52px; }
+.watch-module .social-list :is(.site,.muted,time,.details) { font-size: 12px; }
+.watch-module .social-list .social-content p { font-size: 13px; line-height: 1.45; }
+.watch-module .social-list .social-content a { max-width: 100%; }
+.watch-module .social-list .social-content svg { color: var(--ink); }
+.watch-module .social-list :is(.badge,.row) { max-width: 100%; white-space: normal; }
+.watch-module .social-list .social-content .row:empty { display: none; }
+.watch-module .social-dialog {
+	border: 0;
+	border-top: 4px solid var(--accent);
+	background: linear-gradient(148deg,#29292a,#101112);
+	box-shadow: 0 15px 80px #0008;
+	padding: 20px;
+}
+.watch-module .social-dialog .stack { gap: 12px; }
+.watch-module .social-dialog h2 { color: var(--ink); font-size: 18px; }
+.watch-module .social-dialog summary { color: var(--accent); }
+.watch-module .social-dialog details { padding: 10px; }
+.watch-module .social-dialog .social-actions { gap: 5px; }
+.watch-module .social-dialog .btn { padding: 8px 12px; }
+.watch-module.expanded .social-list article { padding: 17px 18px 12px; gap: 16px; }
+.watch-module.expanded .social-actions .btn { min-height: 32px; padding: 7px 12px; }
+.watch-module.expanded .social-list .cover { width: 100px; aspect-ratio: 1.4; }
+.watch-module.expanded .social-list .face { width: 68px; }
+.watch-module.expanded .social-list .social-content { gap: 5px; }
+
+
+/* Status data stays legible inside the watch without a second scrolling area. */
+.watch-module .system-panel .gauges,
+.watch-module .system-panel .metrics { gap: 5px; }
+.watch-module .system-panel .gauges .panel {
+	gap: 3px;
+	clip-path: var(--notch);
+	padding: 9px 11px;
+}
+.watch-module .system-panel .gauges .row { font-size: 13px; font-weight: 700; }
+.watch-module .system-panel .gauges .toolbar { gap: 1px; }
+.watch-module .system-panel .gauges b { font-size: 23px; line-height: 1.15; }
+.watch-module .system-panel .gauges small { color: #424240; font: 600 11px/1.2 "Segoe UI",sans-serif; }
+.watch-module .system-panel .track { border-radius: 0; background: var(--control); height: 8px; }
+.watch-module .system-panel .track div {
+	background: repeating-linear-gradient(90deg, var(--accent) 0 15px,var(--control) 15px 17px);
+}
+.watch-module .system-panel .metrics {
+	padding: 0;
+	display: grid;
+	grid-template-columns: repeat(2,minmax(0,1fr));
+	background: none;
+	box-shadow: none;
+}
+.watch-module .system-panel .metric {
+	padding-block: 10px 6px;
+	font-weight: 650;
+}
+.watch-module .system-panel .metric:last-child { grid-column: 1/-1; }
+.watch-module .system-panel .metric strong {
+	min-width: 40px;
+	padding-inline: 8px;
+	background: var(--control);
+	color: var(--accent);
+	font: bold 15px/21px Consolas,monospace;
+	text-align: center;
+}
+.watch-module.expanded .system-panel .gauges,
+.watch-module.expanded .system-panel .metrics { gap: 8px; }
+.watch-module.expanded .system-panel .gauges .panel { padding: 20px; gap: 10px; }
+.watch-module.expanded .system-panel .gauges b { font-size: 36px; }
+.watch-module.expanded .system-panel .gauges small { font-size: 13px; }
+.watch-module.expanded .system-panel .metric { padding-block: 16px 12px; }
+.watch-module.expanded .system-panel .toolbar.muted { padding-block: 8px; }
