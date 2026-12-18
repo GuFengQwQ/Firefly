@@ -261,6 +261,29 @@
 	width: clamp(28px, calc(62 * var(--px)), 94px);
 	background: url("../../assets/studio-entry/login_btn_exit.png") center / contain no-repeat;
 }
+.ef-sound {
+	position:absolute;
+	left:calc(var(--corner) + clamp(28px,62 * var(--px),94px) + clamp(12px,1vw,24px));
+	bottom:6%;
+	width:clamp(28px,calc(62 * var(--px)),94px);
+	aspect-ratio:1;
+	display:grid;
+	place-items:center;
+	border-radius:50%;
+	background:#0b0b0c;
+	color:white;
+	transition:scale .18s;
+}
+.ef-sound svg{width:58%;height:58%}
+.ef-sound:is(:hover,:focus-visible){scale:1.08;box-shadow:0 0 0 .14em #ffec0a}
+.ef-mix {
+	border-top:1px solid #ddd;
+	padding-top:8px;
+	margin-top:14px;
+}
+.ef-mix label{display:flex;align-items:center;gap:18px;min-height:38px;font-size:17px}
+.ef-mix input[type=range]{margin-left:auto;min-width:0;width:46%;accent-color:#222;cursor:pointer}
+.ef-mix output{width:3ch;text-align:right;font-variant-numeric:tabular-nums}
 .ef-host {
 	bottom: 1.8%;
 	font: clamp(10px, calc(19 * var(--px)), 21px)/1.2 Arial, sans-serif;

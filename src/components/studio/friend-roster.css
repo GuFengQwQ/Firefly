@@ -1,0 +1,240 @@
+/* FriendListPanel: header, 1667 × 181 name cards, and a fixed sorting bar.
+   One layout works inside both the projected dial and the expanded module. */
+.friend-roster {
+	container: roster / size;
+	width:100%;
+	height:100%;
+	display:grid;
+	grid-template-rows:auto minmax(0,1fr) auto;
+	--yellow:#ffe64b;
+	--ink:#303032;
+	color:var(--ink);
+	background:
+		radial-gradient(#34343416 .8px,transparent 1px) 0 0/6px 6px,
+		linear-gradient(105deg,#e9e9e7,#f4f4f2 60%,#d6d6d4);
+	font-variant-numeric:tabular-nums;
+}
+.friend-roster > * {
+	--size:clamp(12px,min(1.22cqw,2.12cqh),27px);
+	font-size:var(--size);
+	min-width:0;
+}
+.friend-roster > header,
+.friend-roster > footer {
+	display:flex;
+	align-items:center;
+	gap:1em;
+	margin-inline:2.7%;
+	position:relative;
+	padding:1em 0;
+}
+.friend-roster > header::after {
+	content:"";position:absolute;bottom:0;left:0;right:0;
+	height:2px;
+	background:linear-gradient(to right,#343434 0 9px,transparent 9px 15px,#34343438 15px calc(100% - 15px),transparent calc(100% - 15px) calc(100% - 9px),#343434 calc(100% - 9px));
+}
+.friend-roster h2 {display:flex;align-items:center;gap:.65em;font-size:1.27em;font-weight:650;white-space:nowrap}
+.friend-roster h2 i {
+	display:grid;place-items:center;
+	width:3.35em;height:1.9em;
+	background:linear-gradient(90deg,#ffe64b 0 16%,#ffe64be3 16%,#ffe64b00);
+	border-left:.24em solid #353535;
+}
+.friend-roster h2 i::after {
+	content:"";width:1.1em;height:1.2em;
+	background:url("../../assets/studio-friends/icon_friend_title_number.webp") center/contain no-repeat;
+	filter:brightness(.22);
+}
+.roster-count {font-weight:650;white-space:nowrap;font-size:1.17em;margin-right:auto}
+.roster-count em {font-style:normal;font-weight:400;margin-inline:.28em;color:#888}
+.roster-search {position:relative;display:flex;align-items:center;min-width:0;width:26%;max-width:24em}
+.roster-search svg {position:absolute;left:.95em;width:1.2em;height:1.2em;pointer-events:none}
+.watch-module .friend-roster .roster-search input[type=search] {
+	width:100%;height:2.6em;padding:0 1em 0 2.8em;
+	font-size:1em;font-weight:500;background:#0001;
+	border-radius:2em;box-shadow:inset 0 2px 3px #0002;
+	color:#212124;outline-offset:2px;
+}
+.friend-roster .roster-search input[type=search]::placeholder {color:#676767}
+.roster-public {display:flex;align-items:center;gap:.25em;font-size:.9em;white-space:nowrap}
+.roster-public:hover,.friend-meta a:hover {text-decoration:underline;text-underline-offset:3px}
+.friend-roster :is(a,button,select,input):focus-visible {outline:2px solid #827011}
+.roster-list {
+	display:flex;
+	flex-direction:column;
+	gap:.54em;
+	overflow:auto;
+	overscroll-behavior:contain;
+	margin:1em 1.3% 0 2.7%;
+	padding-right:1.4%;
+	scrollbar-width:thin;
+	scrollbar-color:#555 #0001;
+}
+.friend-card {
+	position:relative;
+	isolation:isolate;
+	display:flex;
+	flex:none;
+	align-items:center;
+	gap:1.5em;
+	min-height:8.3em;
+	padding:.85em 1.4em;
+	background:#353535;
+	color:#eee;
+	box-shadow:0 2px #0003;
+}
+.friend-card::before {
+	content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+	background:
+		linear-gradient(90deg,#353535 8%,#353535dc 27%,transparent 46% 57%,#35353589 69%,#353535 84%),
+		var(--banner) 41% center / auto 106% no-repeat;
+}
+.friend-card::after {
+	content:"";position:absolute;pointer-events:none;inset:0;
+	border-left:.27em solid var(--theme);
+	transition:box-shadow .14s;
+}
+.friend-card.unlisted::before {filter:grayscale(1);opacity:.65}
+.friend-card.unlisted::after {border-color:#888}
+.friend-card:is(:hover,:focus-within)::after {box-shadow:inset 0 0 0 2px var(--yellow)}
+.friend-avatar {
+	position:relative;display:grid;place-items:center;
+	width:6.05em;aspect-ratio:1;flex:none;
+	background:#252525;
+	box-shadow:0 3px 7px #0009,0 0 0 .16em #fff2;
+	font-weight:700;
+}
+.friend-avatar img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.friend-avatar::after {
+	content:"";position:absolute;inset:-21.7%;
+	background:url("../../assets/studio-watch/icon_user_avatar_frame_endfield_1.png") center/contain no-repeat;
+}
+.friend-avatar small {
+	position:absolute;bottom:-.35em;z-index:1;
+	white-space:nowrap;
+	color:#fff;background:#171719e8;
+	font-size:.8em;font-weight:500;padding:.12em .45em;
+	border-bottom:2px solid var(--theme);
+}
+.friend-meta {min-width:0;flex:1;display:grid;gap:.25em;text-shadow:0 2px 4px #000d}
+.friend-meta :is(h3,p,a,.friend-tags) {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.friend-meta h3 {font-size:1.45em;font-weight:650}
+.friend-meta p {color:#e3e3e3;font-size:1.1em}
+.friend-meta p::before {
+	content:"";display:inline-block;width:1.12em;height:.88em;opacity:.43;
+	background:url("../../assets/studio-friends/deco_friend_cell_quotation_mark.webp") center/contain no-repeat;
+	margin-right:.32em;
+}
+.friend-meta > div {display:flex;align-items:center;gap:.85em;margin-top:.38em;min-width:0}
+.friend-meta a {color:#dededc;font-size:.94em}
+.friend-tags {font-size:.86em;color:#eee;border-left:1px solid #fff6;padding-left:.85em}
+.friend-state {display:flex;align-items:center;gap:.5em;flex:none;background:#111c;font-size:.9em;padding:.14em .75em}
+.friend-state::before {content:"";width:.28em;height:.8em;background:#20f4a7;box-shadow:0 0 6px #20f4a77a}
+.unlisted .friend-state::before {background:#888;box-shadow:none}
+.application .friend-state::before {background:var(--yellow);box-shadow:none}
+.friend-controls {display:flex;gap:.48em}
+.friend-controls :is(button,a) {
+	position:relative;display:grid;place-items:center;align-content:center;
+	gap:.46em;
+	width:4.8em;height:6.5em;
+	font-size:.92em;color:#ececeb;
+	background:linear-gradient(165deg,#62626388,#1b1b1b99);
+	border:1px solid #fff3;
+	transition:background-color .12s,color .12s;
+}
+.friend-controls :is(button,a)::before {
+	content:"";position:absolute;inset:0;
+	background:url("../../assets/studio-friends/deco_friend_char_point.webp") top .3em left .25em/1.18em auto no-repeat,
+		url("../../assets/studio-friends/deco_friend_char_border.webp") left -.15em bottom -.15em/1.52em auto no-repeat;
+	opacity:.52;
+}
+.friend-controls svg {width:1.7em;height:1.7em;stroke-width:1.7}
+.friend-controls :is(a,button:enabled):is(:hover,:focus-visible) {background:var(--yellow);color:#252525}
+.friend-controls .remove:enabled:is(:hover,:focus-visible) {background:#c33e25;color:white}
+.friend-roster > footer {gap:.8em}
+.roster-sort {display:flex;align-items:center;gap:.45em}
+.watch-module .friend-roster .roster-sort :is(select,button) {
+	display:grid;place-items:center;
+	background:#fff9;
+	color:#252527;
+	border:1px solid #2525256b;
+	border-radius:2em;
+	height:2.8em;
+	min-width:2.8em;
+	font-size:1em;
+	padding:0 .75em;
+	cursor:pointer;
+}
+.roster-sort select option {color:#222;background:#eee}
+.roster-sort svg {width:1.15em;height:1.15em}
+.roster-action,.approve-friend {
+	display:flex;align-items:center;justify-content:end;gap:.9em;
+	height:3.05em;width:min(23%,15em);padding-inline:1.12em;
+	border-radius:3em;
+	background:#353535;color:white;
+	font-size:1.17em;
+	font-weight:600;
+	white-space:nowrap;
+	box-shadow:inset 0 0 0 1px #0003,0 .12em 0 #0003;
+	transition:filter .15s;
+}
+.roster-action::before {
+	content:"";flex:1;height:.24em;
+	background:repeating-linear-gradient(-55deg,currentColor 0 2px,transparent 2px 4px);
+	opacity:.4;
+}
+.roster-action::after,.approve-friend::after {
+	content:"";width:1.55em;height:1.55em;
+	background:url("../../assets/studio-friends/friend_tab_friend_list_icon.webp") center/contain no-repeat;
+}
+.roster-action.switch-list {margin-left:auto}
+.switch-list b {padding:0 .4em;background:var(--yellow);color:#222;font-size:.8em;border-radius:1em}
+.roster-action.add-friend,.approve-friend {background:var(--yellow);color:#202020}
+.roster-action.add-friend::after {filter:brightness(.14);background-image:url("../../assets/studio-friends/friend_tab_friend_add_icon.webp")}
+.approve-friend {justify-content:center;border-radius:0;width:auto;height:4.5em}
+.approve-friend::after {background-image:url("../../assets/studio-friends/icon_friend_add_friend.webp");filter:brightness(.14)}
+.roster-action:enabled:hover,.approve-friend:enabled:hover {filter:brightness(1.12);outline:2px solid #222;outline-offset:2px}
+.roster-empty {margin:auto;display:flex;align-items:center;gap:1em;color:#676767}
+.roster-empty button {color:#1a1a1a;text-decoration:underline}
+.roster-empty::before,.roster-empty::after {
+	content:"";width:min(10cqw,7em);height:1.6em;
+	background:url("../../assets/studio-friends/icon_friend_list_no_users.webp") right center/1.4em auto no-repeat,
+		url("../../assets/studio-friends/deco_friend_list_no_users_line.webp") left center/calc(100% - 2em) auto no-repeat;
+	filter:brightness(.5);
+}
+.roster-empty::after {transform:scaleX(-1)}
+@container roster (width < 800px), roster (height < 520px) {
+	.friend-roster > header,.friend-roster > footer {gap:.6em;padding:.57em 0;margin-inline:1.7%}
+	.friend-roster h2 {font-size:1.1em}
+	.roster-count {font-size:1em}
+	.roster-search {width:32%}
+	.friend-roster h2 i {width:2.4em}
+	.roster-list {margin:.5em 1.2% 0 1.7%;padding-right:.5%}
+	.friend-card {gap:1em;padding:.68em 1em;min-height:7.35em}
+	.friend-avatar {width:4.65em}
+	.friend-meta h3 {font-size:1.17em}
+	.friend-meta p {font-size:1em}
+	.friend-meta > div{gap:.5em;margin-top:.25em}
+	.friend-controls :is(button,a) {width:3.1em;height:4.5em;font-size:.94em}
+	.friend-controls svg {width:1.35em;height:1.35em}
+	.friend-controls :is(button,a)::before,.friend-tags {display:none}
+	.roster-action {font-size:1em;gap:.5em;padding-inline:.9em}
+}
+@container roster (width < 490px) {
+	.roster-public {font-size:0}
+	.roster-action::before,.friend-roster h2 i {display:none}
+	.roster-action {width:auto;padding-inline:1em}
+	.friend-controls {display:grid;grid-template-columns:1fr 1fr;gap:.25em}
+	.friend-controls :is(button,a) {height:2.5em;width:4em;display:flex;gap:.2em;justify-content:center}
+	.friend-controls svg {width:1em}
+	.friend-card {gap:.65em;padding-inline:.62em}
+}
+@container roster (width < 410px) {
+	.friend-roster > footer {gap:.4em;flex-wrap:wrap}
+	.roster-action {padding-inline:.75em}
+	.roster-action::after {display:none}
+	.friend-avatar {width:3.75em}
+	.friend-state {padding-inline:.4em;gap:.3em}
+	.approve-friend {font-size:1em;padding:.6em}
+	.approve-friend::after {display:none}
+}

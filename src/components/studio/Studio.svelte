@@ -8,14 +8,19 @@ import {
 	EyeOff,
 	KeyRound,
 	RefreshCw,
+	Volume2,
+	VolumeX,
 	X,
 } from "lucide-svelte";
-import { onMount } from "svelte";
+import { onMount, untrack } from "svelte";
 import avatar from "@/assets/images/avatar.webp";
 import { clearDisplay, loadDisplay, loadLogin } from "./appearance";
 import { api, type Post, type Status, toast } from "./client";
 import { installDragScroll } from "./drag-scroll";
 import Entry from "./Entry.svelte";
+import {
+	beginLoginAudio, changeSound, closeLoginAudio, finishLoginAudio, levels, sound,
+} from "./login-audio";
 import Mobile from "./Mobile.svelte";
 import Monitor from "./Monitor.svelte";
 import { menu, type Page, pages } from "./menu";
@@ -28,7 +33,11 @@ let stats = $state<Status>();
 let loading = $state(true);
 let entered = $state(false);
 let online = $state(true);
-let username = $state("admin");
+const accountKey = "console.lastAccount";
+let username = $state("");
+try {
+	username = localStorage.getItem(accountKey) ?? "";
+} catch { /* Username autofill still works with storage blocked. */ }
 let password = $state("");
 let siteKey = $state<string>();
 let mobileToken = $state<string>();
@@ -43,6 +52,12 @@ let warning = $state(false);
 let noticeTimer: ReturnType<typeof setTimeout>;
 
 let loginEpoch = 0;
+
+// A restored session never starts the score or fetches any audio.
+const atLogin = $derived(!loading && !stats);
+$effect(() => {
+	if (atLogin) untrack(beginLoginAudio);
+});
 
 let displayRequest: AbortController | undefined;
 let refreshing: Promise<void> | undefined;
@@ -120,6 +135,7 @@ async function submitPassword(
 	token?: string,
 ) {
 	if (busy || (siteKey && !token)) return;
+	sound("common");
 	error = "";
 	busy = true;
 	try {
@@ -131,11 +147,15 @@ async function submitPassword(
 				token,
 			}),
 		});
+		username = account.trim();
+		try { localStorage.setItem(accountKey, username); } catch { /* Optional. */ }
 		password = "";
 		loginEpoch++;
 		refreshing = undefined;
 		await enter();
+		if (stats) finishLoginAudio();
 	} catch (e) {
+		sound("cancel");
 		error = (e as Error).message;
 	} finally {
 		if (mobile && siteKey) {
@@ -205,6 +225,7 @@ onMount(() => {
 	}, 1000);
 	document.addEventListener("visibilitychange", visible);
 	return () => {
+		closeLoginAudio();
 		clearTimeout(noticeTimer);
 		clearInterval(interval);
 		stopDrag();
@@ -251,14 +272,18 @@ onMount(() => {
 
 <svelte:window onhashchange={route} onkeydown={keydown} />
 {#if !mobile && (!entered || !stats)}
-	<Entry {siteKey} {loading} {busy} {error} onlogin={submitPassword} authenticated={!!stats} onentered={()=>entered=true}/>
+	<Entry {siteKey} {loading} {busy} {error} bind:username onlogin={submitPassword} authenticated={!!stats} onentered={()=>entered=true}/>
 {:else if loading}
 	<div class="gate"><RefreshCw class="spinner" /> 连接管理服务</div>
 {:else if !stats}
 	<main class="gate">
 		<div class="gate-art" aria-hidden="true"></div>
 		<form class="access stack" onsubmit={(event)=>{event.preventDefault();void submitPassword(password, username, mobileToken)}}>
-			<div class="row"><img src={avatar.src} width="50" height="50" alt="" /><div><b>GuFengQwQ</b><div class="micro">CONSOLE</div></div></div>
+			<div class="row"><img src={avatar.src} width="50" height="50" alt="" /><div><b>GuFengQwQ</b><div class="micro">CONSOLE</div></div>
+				<button type="button" class="mobile-sound" aria-label={$levels.muted?"开启登录声音":"静音"} onclick={()=>{changeSound({muted:!$levels.muted});sound("common")}}>
+					{#if $levels.muted}<VolumeX size={20}/>{:else}<Volume2 size={20}/>{/if}
+				</button>
+			</div>
 			<h1>管理登录</h1>
 			<label class="field" for="username">管理账号</label>
 			<input id="username" name="username" maxlength="64" required autocomplete="username" bind:value={username} />

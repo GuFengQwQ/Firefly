@@ -30,8 +30,6 @@ let {
 	id?: number;
 	children: Snippet;
 } = $props();
-let width = $state(window.innerWidth);
-let height = $state(window.innerHeight);
 let pins = $state(7);
 let expanded = $state(false);
 let home = $derived(view === "home");
@@ -71,10 +69,9 @@ onMount(() => {
 });
 </script>
 
-<svelte:window bind:innerWidth={width} bind:innerHeight={height}/>
 <main class="watch-screen" class:focused={expanded} class:with-panel={!home}>
     <Wallpaper display={$backdrop}/>
-    <div class="instrument" use:watchCamera>
+    <div class="instrument" use:watchCamera={expanded} inert={expanded}>
         <WatchOrbit layer="back"/>
         <div class="watch-land" inert={!home}>
             <Terrain {stats} onpins={(n)=>pins=n}/>
@@ -87,22 +84,25 @@ onMount(() => {
                 {/each}
             {/each}
         </div>
-        <div class="watch-controls" inert={expanded}>
+        <div class="watch-controls">
             <WatchKeys {stats} {view}/>
             <WatchProfile {stats} {logout} {online}/>
         </div>
     </div>
-    {#if expanded}<button class="projection-mask" aria-label="收起放大面板" onclick={close}></button>{/if}
-    <div class="hud-plane" style:--fit={Math.min(width/1250,height/814)}>
-        <section class="dial-pane" class:expanded aria-label={home?"地图":menu[view].name}>
+    <div class="hud-plane">
+        <section class="dial-pane" data-page={view} class:expanded aria-label={home?"地图":menu[view].name}>
             <div class="dial-head">
-                <small>HUD &nbsp;/&nbsp; {home?"MAP":menu[view].en.toUpperCase()}</small>
+                {#if !expanded}<small>HUD &nbsp;/&nbsp; {home?"MAP":menu[view].en.toUpperCase()}</small>{/if}
                 <div>
-                    <h1>{home?"MAP":view==="editor" && id?"编辑文章":menu[view].name}</h1>
+                    <h1>
+                        {#if expanded}<i aria-hidden="true">//</i>{/if}
+                        {home?"MAP":view==="editor" && id?"编辑文章":menu[view].name}
+                        {#if expanded}<small aria-hidden="true">{menu[view].en.toUpperCase()}</small>{/if}
+                    </h1>
                     {#if home}
                         <span>{String(pins).padStart(2,"0")} PINS</span>
                     {:else}
-                        <button title={expanded?"还原":"放大面板"} aria-label={expanded?"还原":"放大面板"} bind:this={expandButton} onclick={()=>expanded=!expanded}>
+                        <button title={expanded?"还原 (Esc)":"放大面板"} aria-label={expanded?"还原":"放大面板"} aria-expanded={expanded} bind:this={expandButton} onclick={()=>expanded=!expanded}>
                             {#if expanded}<Minimize size={16}/>{:else}<Maximize size={16}/>{/if}
                         </button>
                         <a href="#home" title="返回表盘" aria-label="返回表盘"><X size={18}/></a>
@@ -122,7 +122,7 @@ onMount(() => {
             {/if}
         </section>
     </div>
-    <footer class="watch-hint">
+    <footer class="watch-hint" hidden={expanded}>
         {#if home}<a href={blogUrl("/")} target="_blank" rel="noreferrer">GuFengQwQ &nbsp; / &nbsp; 打开博客 ↗</a>
         {:else}<button onclick={close}>ESC &nbsp; / &nbsp; {expanded?"还原面板":"返回表盘"}</button>{/if}
     </footer>

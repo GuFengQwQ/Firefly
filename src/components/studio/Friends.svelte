@@ -1,8 +1,13 @@
 <script lang="ts">
 import {
+	ArrowDownNarrowWide,
+	ArrowUpNarrowWide,
 	ArrowUpRight,
+	ChevronLeft,
+	ChevronRight,
 	Eye,
 	EyeOff,
+	Globe2,
 	Pencil,
 	Plus,
 	Search,
@@ -12,10 +17,12 @@ import { onMount } from "svelte";
 import { api, toast } from "./client";
 import FriendDialog from "./FriendDialog.svelte";
 import RemoveDialog from "./RemoveDialog.svelte";
-import { errorMessage, type Friend } from "./social";
+import { type Comment, errorMessage, type Friend } from "./social";
 import { blogUrl } from "./urls";
 import "./social.css";
+import "./friend-roster.css";
 
+const mobile = document.documentElement.dataset.device === "mobile";
 let editor: FriendDialog;
 let removal: RemoveDialog;
 let items = $state<Friend[]>([]);
@@ -23,6 +30,17 @@ let query = $state("");
 let loading = $state(true);
 let saving = $state(false);
 let error = $state("");
+let sort = $state("weight");
+let reversed = $state(false);
+let reviewing = $state(false);
+let applications = $state<Comment[]>([]);
+let total = $state(0);
+let page = $state(1);
+let applicationError = $state("");
+let fetching = $state(false);
+let request = 0;
+const limit = 20;
+const visible = $derived(items.filter((item) => item.enabled).length);
 const results = $derived(
 	items.filter((item) =>
 		[item.title, item.desc, item.siteurl, ...(item.tags ?? [])]
@@ -31,6 +49,36 @@ const results = $derived(
 			.includes(query.trim().toLowerCase()),
 	),
 );
+const ordered = $derived.by(() => {
+	const sorted = [...results];
+	if (sort === "name")
+		sorted.sort((a, b) => a.title.localeCompare(b.title, "zh-CN"));
+	if (sort === "added") sorted.sort((a, b) => b.id - a.id);
+	if (sort === "enabled")
+		sorted.sort((a, b) => Number(b.enabled) - Number(a.enabled));
+	return reversed ? sorted.reverse() : sorted;
+});
+
+async function requests(next = page): Promise<void> {
+	const active = ++request;
+	applicationError = "";
+	fetching = true;
+	try {
+		const data = await api<{ items: Comment[]; total: number }>(
+			`/comments?friend=1&limit=${limit}&page=${next}`,
+		);
+		if (request !== active) return;
+		const last = Math.max(1, Math.ceil(data.total / limit));
+		if (next > last) return requests(last);
+		applications = data.items;
+		total = data.total;
+		page = next;
+	} catch (err) {
+		if (request === active) applicationError = errorMessage(err);
+	} finally {
+		if (request === active) fetching = false;
+	}
+}
 
 async function load() {
 	error = "";
@@ -46,7 +94,14 @@ async function load() {
 
 onMount(() => {
 	void load();
+	if (!mobile) void requests();
 });
+
+function saved() {
+	query = "";
+	void load();
+	if (!mobile) void requests();
+}
 
 async function change(friend: Friend, action: "toggle" | "delete") {
 	if (saving) return;
@@ -67,6 +122,7 @@ async function change(friend: Friend, action: "toggle" | "delete") {
 			"success",
 		);
 		await load();
+		if (remove && !mobile) void requests();
 	} catch (err) {
 		toast(errorMessage(err), "error");
 	} finally {
@@ -75,6 +131,7 @@ async function change(friend: Friend, action: "toggle" | "delete") {
 }
 </script>
 
+{#if mobile}
 <div class="stack">
 	<div class="toolbar">
 		<label class="social-search">
@@ -138,7 +195,113 @@ async function change(friend: Friend, action: "toggle" | "delete") {
 		</div>
 	{/if}
 </div>
-<FriendDialog bind:this={editor} onsaved={() => { query = ""; void load(); }} />
+{:else}
+<section class="friend-roster" aria-label="友链管理">
+	<header>
+		<h2><i aria-hidden="true"></i>{reviewing ? "友链申请" : "友链列表"}</h2>
+		<span class="roster-count" aria-live="polite">
+			{#if reviewing}{total}
+			{:else if query.trim()}匹配 {results.length}
+			{:else}<span title="已展示">{visible}</span><em>/</em>{items.length}{/if}
+		</span>
+		{#if !reviewing}
+			<label class="roster-search"><Search size={20}/><input type="search" aria-label="搜索友链" placeholder="搜索站点或标签" bind:value={query}/></label>
+		{/if}
+		<a class="roster-public" href={reviewing?"#comments":blogUrl("/friends/")} target={reviewing?undefined:"_blank"} rel="noopener noreferrer" aria-label={reviewing?"评论管理":"查看友链页"}>
+			{reviewing?"评论管理":"查看友链页"}<ArrowUpRight size={18}/>
+		</a>
+	</header>
+	{#key reviewing}
+	<div class="roster-list" aria-busy={reviewing?fetching:loading}>
+		{#if reviewing ? applicationError : error}
+			<div class="roster-empty" role="alert">{reviewing?applicationError:error}<button onclick={()=>reviewing?requests():load()}>重新加载</button></div>
+		{:else if reviewing ? fetching : loading && !items.length}
+			<div class="roster-empty" role="status">正在加载…</div>
+		{:else if reviewing}
+			{#each applications as comment (comment.id)}
+				{#if comment.friend}
+					<article class="friend-card friend-banner application" data-theme={comment.id%4}>
+						<div class="friend-avatar" aria-hidden="true">{Array.from(comment.friend.title)[0]}</div>
+						<div class="friend-meta">
+							<h3>{comment.friend.title}</h3>
+							<p title={comment.body}>{comment.friend.desc || comment.body}</p>
+							<div><span class="friend-state">评论 #{comment.id}</span>
+								<a href={comment.friend.siteurl} target="_blank" rel="noreferrer">{comment.friend.siteurl}</a>
+							</div>
+						</div>
+						<button class="approve-friend" onclick={()=>editor.open(undefined,comment)}>添加友链</button>
+					</article>
+				{/if}
+			{:else}
+				<div class="roster-empty" role="status">暂无新的友链申请</div>
+			{/each}
+		{:else}
+			{#each ordered as item (item.id)}
+				<article class="friend-card friend-banner" data-theme={item.id%4} class:unlisted={!item.enabled}>
+					<div class="friend-avatar" aria-hidden="true">
+						{Array.from(item.title)[0]}
+						{#key item.imgurl}
+							{#if item.imgurl}
+								<img src={item.imgurl} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={(e)=>e.currentTarget.hidden=true}/>
+							{/if}
+						{/key}
+						<small>权重 {item.weight}</small>
+					</div>
+					<div class="friend-meta">
+						<h3 title={item.title}>{item.title}</h3>
+						<p title={item.desc || item.siteurl}>{item.desc || item.siteurl}</p>
+						<div>
+							<span class="friend-state">{item.enabled?"已展示":"已隐藏"}</span>
+							<a href={item.siteurl} target="_blank" rel="noreferrer" title={item.siteurl}>{item.siteurl.replace(/^https?:\/\//,"").replace(/\/$/,"")}</a>
+							{#if item.tags?.length}<span class="friend-tags" title={item.tags.join(" · ")}>{item.tags.join(" · ")}</span>{/if}
+						</div>
+					</div>
+					<div class="friend-controls">
+						<a href={item.siteurl} target="_blank" rel="noreferrer"><Globe2/>访问</a>
+						<button onclick={()=>editor.open(item)} disabled={saving}><Pencil/>编辑</button>
+						<button onclick={()=>change(item,"toggle")} disabled={saving}>
+							{#if item.enabled}<EyeOff/>隐藏{:else}<Eye/>展示{/if}
+						</button>
+						<button class="remove" aria-label="删除友链 {item.title}" disabled={saving}
+							onclick={()=>removal.confirmRemoval(`删除友链「${item.title}」？`,()=>change(item,"delete"))}>
+							<Trash2/>删除
+						</button>
+					</div>
+				</article>
+			{:else}
+				<div class="roster-empty" role="status">{query.trim()?"没有匹配的站点":"暂无友链"}</div>
+			{/each}
+		{/if}
+	</div>
+	{/key}
+	<footer>
+		{#if reviewing}
+			{#if total>limit}
+				<div class="roster-sort">
+					<button aria-label="上一页" disabled={page<=1 || fetching} onclick={()=>requests(page-1)}><ChevronLeft/></button>
+					{page} / {Math.ceil(total/limit)}
+					<button aria-label="下一页" disabled={page*limit>=total || fetching} onclick={()=>requests(page+1)}><ChevronRight/></button>
+				</div>
+			{/if}
+		{:else}
+			<div class="roster-sort">
+				<select aria-label="友链排序" bind:value={sort}>
+					<option value="weight">按权重</option><option value="added">按添加时间</option>
+					<option value="name">按站点名称</option><option value="enabled">按展示状态</option>
+				</select>
+				<button aria-label="反转排序" aria-pressed={reversed} onclick={()=>reversed=!reversed}>
+					{#if reversed}<ArrowUpNarrowWide/>{:else}<ArrowDownNarrowWide/>{/if}
+				</button>
+			</div>
+		{/if}
+		<button class="roster-action switch-list" onclick={()=>{ reviewing=!reviewing; if (reviewing) void requests(1); }}>
+			{reviewing?"友链列表":"友链申请"}{#if total && !reviewing}<b>{total}</b>{/if}
+		</button>
+		<button class="roster-action add-friend" disabled={saving} onclick={()=>editor.open()}>新建友链</button>
+	</footer>
+</section>
+{/if}
+<FriendDialog bind:this={editor} onsaved={saved} />
 <RemoveDialog bind:this={removal} />
 
 <style>

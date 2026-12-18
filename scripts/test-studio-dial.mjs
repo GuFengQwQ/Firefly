@@ -277,7 +277,10 @@ async function checkPreview(page, body) {
 test("desktop login, watch projection, motion, modules and fixed mobile layout", {
 	timeout: 160000,
 }, async (t) => {
-	const { origin, password } = await launchStudio(t);
+	const username = "test-writer";
+	const { origin, password } = await launchStudio(t, {
+		FIREFLY_USERNAME: username,
+	});
 	const browser = await chromium.launch({
 		executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
 		args:
@@ -293,6 +296,20 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 		permissions: ["geolocation"],
 	});
 	page.setDefaultTimeout(10000);
+	await page.addInitScript(() => {
+		const start = AudioBufferSourceNode.prototype.start;
+		window.testCues = [];
+		AudioBufferSourceNode.prototype.start = function (...args) {
+			const result = start.apply(this, args);
+			window.testCues.push([
+				this.buffer.duration,
+				this.loop,
+				this.context.state,
+				args[0],
+			]);
+			return result;
+		};
+	});
 	page.on("pageerror", (e) => errors.push(e.message));
 	page.on("request", (request) => {
 		if (
@@ -303,9 +320,22 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 	});
 	await page.goto(`${origin}/admin/`);
 	await checkEntry(page);
+	await expect
+		.poll(() =>
+			page.evaluate(() =>
+				window.testCues.some(
+					([seconds, loop]) => loop && Math.abs(seconds - 173.115) < 0.05,
+				),
+			),
+		)
+		.toBe(true);
+	await page.getByRole("button", { name: "静音", exact: true }).click();
+	await page.getByRole("button", { name: "开启登录声音", exact: true }).click();
 	const walker = page.locator("#ef-walk image");
 	await expect(walker).toHaveAttribute("href", /endminf-hd/);
 	await page.locator(".ef-rail button").filter({ hasText: "设置" }).click();
+	await page.getByLabel("登录音乐", { exact: true }).fill("42");
+	await page.getByLabel("操作音效", { exact: true }).fill("76");
 	await page.getByLabel("动画清晰度", { exact: true }).selectOption("sd");
 	for (const [name, code] of [
 		["祀", "si"],
@@ -319,11 +349,19 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 	}
 	await page.keyboard.press("Escape");
 	await page.locator(".ef-start").click();
-	await expect(page.locator("#username")).toHaveValue("admin");
+	await expect(page.locator("#username")).toHaveValue("");
+	await page.locator("#username").fill(username);
 	await page.locator("#password").fill(password);
 	await page.locator("button.primary").click();
 	await expect(page.locator(".ef-arrival")).toBeVisible();
 	await expect(page.locator(".watch-screen")).toBeVisible();
+	const cues = await page.evaluate(() => window.testCues);
+	for (const clip of [0.079, 0.73, 0.692, 4.738, 8.115])
+		assert.ok(
+			cues.some(([seconds]) => Math.abs(seconds - clip) < 0.02),
+			`Audio length ${clip}s`,
+		);
+	assert.ok(cues.some(([, , state]) => state === "running"));
 	await expect(page).toHaveTitle(consoleTitle);
 	await expect(page.locator(".my-position")).toBeVisible();
 	await expect(page.locator(".triangle")).toHaveCount(6);
@@ -396,9 +434,35 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 		await expect(page).toHaveURL(`${origin}/admin/#${view}`);
 		await expect(page).toHaveTitle(consoleTitle);
 		const body = page.locator(".watch-module");
-		await expect(body.locator(".panel,.cm-content").first()).toBeVisible();
+		await expect(
+			body.locator(".panel,.cm-content,.friend-roster").first(),
+		).toBeVisible();
 		await page.locator(".dial-head button").click();
 		await expect(body).toHaveClass(/expanded/);
+		await expect
+			.poll(() => page.locator(".dial-pane.expanded").boundingBox())
+			.toEqual({ x: 0, y: 0, ...page.viewportSize() });
+		assert.equal(
+			await page.evaluate(() => !!document.fullscreenElement),
+			false,
+		);
+		if (view === "friends") {
+			await body.getByRole("button", { name: "新建友链" }).click();
+			const form = page.getByRole("dialog", { name: "新建友链" });
+			if (!(await form.getByLabel("友链申请原文").isVisible()))
+				await form.locator("summary").click();
+			await form
+				.getByLabel("友链申请原文")
+				.fill("站点名称：算法笔记\n站点链接：https://example.org/notes/");
+			await form.getByRole("button", { name: "识别并填入" }).click();
+			await expect(form.getByLabel("站点名称", { exact: true })).toHaveValue(
+				"算法笔记",
+			);
+			await form.getByRole("button", { name: "添加友链", exact: true }).click();
+			await expect(
+				body.locator(".friend-card").filter({ hasText: "算法笔记" }),
+			).toBeVisible();
+		}
 		if (view === "posts") {
 			await body
 				.getByRole("button", { name: /^移动文章 / })
@@ -445,7 +509,18 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 				page.locator(".watch-screen > .watch-wallpaper img"),
 			).toHaveCSS("filter", /blur\(12px\)/);
 		}
-		if (view === "editor") await checkPreview(page, body);
+		if (view === "editor") {
+			await checkPreview(page, body);
+			// A full article extends a long way beyond the visible 3-D dial.
+			// Its virtual scroller must stay measurable when the panel shrinks.
+			await page.evaluate(() => {
+				location.hash = "editor/1";
+			});
+			await expect(body.locator(".article-title")).not.toHaveValue("");
+			await body.locator(".tune").click();
+			await body.locator(".tune").click();
+			await page.locator(".dial-head button").focus();
+		}
 		if (view === "status") {
 			samples.length = 0;
 			await expect.poll(() => samples.length).toBeGreaterThanOrEqual(3);
@@ -457,6 +532,17 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 		}
 		await page.keyboard.press("Escape");
 		await expect(body).not.toHaveClass(/expanded/);
+		if (view === "editor") {
+			await page.waitForTimeout(650);
+			await expect(body.locator(".cm-content")).toContainText("线段树");
+			const scroll = body.locator(".cm-scroller");
+			assert.ok(
+				await scroll.evaluate(
+					(el) =>
+						el.scrollHeight > el.clientHeight && el.scrollHeight < 1_000_000,
+				),
+			);
+		}
 		await page.locator(".dismiss-pane").click();
 		await expect(body).toHaveCount(0);
 	}
@@ -471,11 +557,29 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 	await expect(page.locator(".watch-screen")).toBeVisible();
 	await page.locator(".watch-power").click();
 	await expect(page.locator(".ef-start")).toBeVisible();
+	await page.locator(".ef-start").click();
+	await expect(page.locator("#username")).toHaveValue(username);
+	await expect(page.locator("#password")).toHaveValue("");
+	await page.keyboard.press("Escape");
 	await expect(walker).toHaveAttribute("href", /si-hd/);
+	await page.getByRole("button", { name: "静音", exact: true }).click();
+	const sounds = [];
+	page.on("request", (req) => {
+		if (/\.(ogg|mp3)$/.test(req.url())) sounds.push(req.url());
+	});
+	await page.reload();
+	await expect(
+		page.getByRole("button", { name: "开启登录声音", exact: true }),
+	).toBeVisible();
+	await page.locator(".ef-rail button").filter({ hasText: "设置" }).click();
+	await expect(page.getByLabel("登录音乐", { exact: true })).toHaveValue("42");
+	await expect(page.getByLabel("操作音效", { exact: true })).toHaveValue("76");
+	assert.deepEqual(sounds, [], "Muted login must not download audio");
 	const phone = await browser.newPage({ ...devices["iPhone 13"] });
 	await phone.goto(`${origin}/admin/`);
 	await expect(phone).toHaveTitle(consoleTitle);
-	await expect(phone.locator("#username")).toHaveValue("admin");
+	await expect(phone.locator("#username")).toHaveValue("");
+	await phone.locator("#username").fill(username);
 	await expect(phone.locator(".access a")).toHaveCount(0);
 	await phone.locator("#password").fill(password);
 	await phone.locator("button.primary").click();

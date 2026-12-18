@@ -25,6 +25,7 @@ import {
 	qualities,
 } from "./display";
 import ImageLibrary from "./ImageLibrary.svelte";
+import { sound } from "./login-audio";
 import Wallpaper from "./Wallpaper.svelte";
 
 let { login = false }: { login?: boolean } = $props();
@@ -48,7 +49,10 @@ let picking = $state(false);
 let failed = $state(false);
 
 function choose(part: Partial<LoginDisplay>) {
-	if (login) setLogin({ ...$loginChoice, ...part });
+	if (login) {
+		sound(part.quality ? "dropdown-close" : "common");
+		setLogin({ ...$loginChoice, ...part });
+	}
 	else Object.assign(draft, part);
 }
 
@@ -93,7 +97,7 @@ onDestroy(() => {
 	</div>
 	<div class="config-item">
 		<span>动画清晰度</span>
-		<select aria-label="动画清晰度" value={current.quality} onchange={e => choose({quality:e.currentTarget.value as LoginDisplay["quality"]})}>
+		<select aria-label="动画清晰度" value={current.quality} onpointerdown={()=>{if(login)sound("dropdown-open")}} onchange={e => choose({quality:e.currentTarget.value as LoginDisplay["quality"]})}>
 			<option value="auto">自动 · {qualities[automaticQuality]}</option>
 			<option value="hd">高清</option>
 			<option value="sd">标准</option>
@@ -102,7 +106,7 @@ onDestroy(() => {
 	{#if login}
 		<div class="config-item">
 			<span>减少登录动效</span>
-			<ConfigSwitch title="减少登录动效" checked={$reducedMotion} change={setReduced}/>
+			<ConfigSwitch title="减少登录动效" checked={$reducedMotion} change={(v)=>{sound("common");setReduced(v)}}/>
 		</div>
 		<div class="login-note">
 			<span>{$customLogin?"使用此浏览器的偏好":"跟随后台默认设置"}</span>
@@ -137,9 +141,10 @@ onDestroy(() => {
 	{/if}
 	</div>
 	{#if !login}
-		<div class="display-actions">
-			<button type="button" class="config-button" disabled={busy} onclick={()=>{draft={...defaults};failed=false}}><RotateCcw size={14}/>恢复默认</button>
-			<button type="button" class="config-button save-display" disabled={!change || busy} onclick={save}><Check size={16}/>{busy?"保存中…":"保存外观"}</button>
+		<div class="display-actions" class:clean={!change}>
+			{#if !change}<span class="reset-hint">恢复「后台外观」默认设置</span>{/if}
+			<button type="button" class="config-button reset" disabled={busy} onclick={()=>{draft={...defaults};failed=false}}><RotateCcw size={14}/>恢复默认</button>
+			<button type="button" class="config-button save save-display" disabled={!change || busy} onclick={save}><Check size={16}/>{busy?"保存中…":"保存外观"}</button>
 		</div>
 		{#if picking}
 			<ImageLibrary title="选择表盘背景" onSelect={selectBackground} onClose={()=>picking=false}/>

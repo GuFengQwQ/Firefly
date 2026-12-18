@@ -2,7 +2,13 @@
 import { startCompletion } from "@codemirror/autocomplete";
 import { redo, undo } from "@codemirror/commands";
 import { StateEffect } from "@codemirror/state";
-import { EditorView, gutters, tooltips } from "@codemirror/view";
+import {
+	EditorView,
+	gutters,
+	highlightActiveLine,
+	highlightActiveLineGutter,
+	tooltips,
+} from "@codemirror/view";
 import {
 	Bold,
 	Braces,
@@ -13,6 +19,7 @@ import {
 	ExternalLink,
 	Eye,
 	FileInput,
+	FilePenLine,
 	Heading2,
 	Image,
 	Italic,
@@ -56,6 +63,8 @@ let tags = $state("");
 let seriesOptions = $state<{ id: number; name: string }[]>([]);
 let expanded = $state(false);
 let editor = $state.raw<EditorView>();
+let line = $state(1);
+let column = $state(1);
 let host = $state<HTMLDivElement>();
 let fileInput = $state<HTMLInputElement>();
 let title = $state<HTMLInputElement>();
@@ -155,6 +164,17 @@ async function initialize() {
 			// bounds instead of using the whole browser viewport as free space.
 			editor.dispatch({
 				effects: StateEffect.appendConfig.of([
+					highlightActiveLine(),
+					highlightActiveLineGutter(),
+					EditorView.updateListener.of(
+						({ state, selectionSet, docChanged }) => {
+							if (!selectionSet && !docChanged) return;
+							const head = state.selection.main.head;
+							const row = state.doc.lineAt(head);
+							line = row.number;
+							column = head - row.from + 1;
+						},
+					),
 					// A sticky gutter's projected edge can cover the first columns
 					// in CodeMirror's geometry checks. Lines wrap here anyway.
 					gutters({ fixed: false }),
@@ -394,6 +414,49 @@ function complete() {
 
 <svelte:window onkeydown={shortcut} onpagehide={writeBackup} />
 
+{#snippet publication()}
+	{#if published}
+		<a href={blogUrl(`/posts/${liveSlug}/`)} target="_blank" rel="noopener noreferrer">已发布<ExternalLink size={14}/></a>
+	{:else if post.id}
+		<span>草稿</span>
+	{/if}
+{/snippet}
+
+{#snippet modes()}
+	<div class="mode-bar">
+		<div class="modes">
+			<button aria-pressed={mode === "edit"} onclick={() => selectedMode = "edit"}>
+				<PenLine size={16}/>{#if !mobile}<small aria-hidden="true">EDIT</small>{/if}编辑
+			</button>
+			<button aria-pressed={mode === "split"} onclick={() => selectedMode = "split"}>
+				{#if mobile}<Rows2 size={16}/>对照{:else}<Columns2 size={16}/><small aria-hidden="true">SPLIT</small>分栏{/if}
+			</button>
+			<button aria-pressed={mode === "preview"} onclick={() => selectedMode = "preview"}>
+				<Eye size={16}/>{#if !mobile}<small aria-hidden="true">PREVIEW</small>{/if}预览
+			</button>
+		</div>
+		{#if mobile}<div class="state">{@render publication()}</div>{/if}
+	</div>
+{/snippet}
+
+{#snippet documentActions()}
+	<div class="actions toolbar" inert={Boolean(busy || backup)}>
+		<div class="row">
+			<input hidden bind:this={fileInput} type="file" accept=".md,.markdown" onchange={(event) => {
+				const file = event.currentTarget.files?.[0];
+				event.currentTarget.value = "";
+				if (file) void receiveFile(file);
+			}} />
+			<button class="btn" onclick={() => fileInput?.click()}><FileInput size={17}/>导入 .md</button>
+			<button class="btn" onclick={() => downloadMarkdown(JSON.parse(current))}><Download size={17}/>导出</button>
+		</div>
+		<div class="row">
+			<button class="btn" onclick={() => save(true)}><Save size={17}/>{published ? "转为草稿" : "存草稿"}</button>
+			<button class="btn primary" onclick={() => save(false)}><Send size={17}/>{published ? "更新发布" : "发布文章"}</button>
+		</div>
+	</div>
+{/snippet}
+
 {#if loadError}
 	<div class="panel row" role="alert">{loadError}<button class="btn" onclick={initialize}>重试</button></div>
 {:else if !ready}
@@ -409,24 +472,20 @@ function complete() {
 				</div>
 			</div>
 		{/if}
-		<div class="actions toolbar" inert={Boolean(busy || backup)}>
-			<div class="row">
-				<input hidden bind:this={fileInput} type="file" accept=".md,.markdown" onchange={(event) => {
-					const file = event.currentTarget.files?.[0];
-					event.currentTarget.value = "";
-					if (file) void receiveFile(file);
-				}} />
-				<button class="btn" onclick={() => fileInput?.click()}><FileInput size={17}/>导入 .md</button>
-				<button class="btn" onclick={() => downloadMarkdown(JSON.parse(current))}><Download size={17}/>导出</button>
-			</div>
-			<div class="row">
-				<button class="btn" onclick={() => save(true)}><Save size={17}/>{published ? "转为草稿" : "存草稿"}</button>
-				<button class="btn primary" onclick={() => save(false)}><Send size={17}/>{published ? "更新发布" : "发布文章"}</button>
-			</div>
-		</div>
+		{#if mobile}{@render documentActions()}{/if}
 		<div class="panel paper" inert={Boolean(busy || backup)}>
 			<div class="title-row">
-				<input class="article-title" aria-label="文章标题" bind:this={title} bind:value={post.title} placeholder="文章标题" maxlength={200}/>
+				<div class="title-field">
+					{#if !mobile}
+						<FilePenLine size={28} strokeWidth={1.8}/>
+						<small aria-hidden="true">// TITLE{#if post.id}<b>No.{String(post.id).padStart(3, "0")}</b>{/if}</small>
+					{/if}
+					<input class="article-title" aria-label="文章标题" bind:this={title} bind:value={post.title} placeholder="文章标题" maxlength={200}/>
+					{#if !mobile && post.id}
+						<div class="publication">{@render publication()}</div>
+					{/if}
+				</div>
+				{#if !mobile}{@render modes()}{/if}
 				<button class="btn tune" aria-expanded={expanded} onclick={() => expanded = !expanded}>
 					{#if expanded && !mobile}
 						<Check size={17}/>完成设置
@@ -437,9 +496,12 @@ function complete() {
 			</div>
 			{#if expanded}
 				<div class="post-meta">
+					{#if !mobile}
+						<div class="meta-title">文章设置<small aria-hidden="true">// SETTINGS</small></div>
+					{/if}
 					<label class="field full">摘要<textarea rows="2" bind:value={post.description} placeholder="文章卡片与搜索结果中的简短描述"></textarea></label>
-					<label class="field">文章路径<input bind:value={post.slug} maxlength={180} placeholder={mobile ? "留空自动生成，如 infra/caddy" : "留空自动生成"}/></label>
-					<label class="field">发布日期<input type="date" value={post.published?.slice(0, 10) ?? ""} onchange={(event) => post.published = event.currentTarget.value}/></label>
+					<label class="field wide-meta">文章路径<input bind:value={post.slug} maxlength={180} placeholder={mobile ? "留空自动生成，如 infra/caddy" : "留空自动生成"}/></label>
+					<label class="field wide-meta">发布日期<input type="date" value={post.published?.slice(0, 10) ?? ""} onchange={(event) => post.published = event.currentTarget.value}/></label>
 					<label class="field">分类<input bind:value={post.category} placeholder="填写文章分类"/></label>
 					<label class="field">标签<input bind:value={tags} placeholder="用逗号分隔"/></label>
 					<label class="field">系列<input bind:value={post.series} list="post-series" placeholder="选择或输入新系列"/></label>
@@ -456,26 +518,11 @@ function complete() {
 					<label class="pin"><input type="checkbox" bind:checked={post.pinned}/>置顶文章</label>
 				</div>
 			{/if}
-			<div class="mode-bar">
-				<div class="modes">
-					<button aria-pressed={mode === "edit"} onclick={() => selectedMode = "edit"}><PenLine size={16}/>编辑</button>
-					<button aria-pressed={mode === "split"} onclick={() => selectedMode = "split"}>
-						{#if mobile}<Rows2 size={16}/>对照{:else}<Columns2 size={16}/>分栏{/if}
-					</button>
-					<button aria-pressed={mode === "preview"} onclick={() => selectedMode = "preview"}><Eye size={16}/>预览</button>
-				</div>
-				<div class="state">
-					{#if published}
-						<a href={blogUrl(`/posts/${liveSlug}/`)} target="_blank" rel="noopener noreferrer">已发布<ExternalLink size={14}/></a>
-					{:else if post.id}
-						<span>草稿</span>
-					{/if}
-					{#if !mobile}<small>{words.toLocaleString()} 字符</small>{/if}
-				</div>
-			</div>
+			{#if mobile}{@render modes()}{/if}
 			<div class="writing-area" class:split={mode === "split"}>
 				<div class="source-pane" class:offscreen={mode === "preview"}>
 					<div class="tools">
+						{#if !mobile}<b class="source-title" aria-hidden="true">// MARKDOWN</b>{/if}
 						<button title="语法补全 (Ctrl+Space)" aria-label="语法补全" onclick={complete}><Braces size={17}/>语法</button>
 						<button title="插入图片" aria-label="插入图片" onclick={() => pick("images")}><Image size={17}/></button>
 						<button title="插入附件" aria-label="插入附件" onclick={() => pick("files")}><Paperclip size={17}/></button>
@@ -491,6 +538,22 @@ function complete() {
 				</div>
 				{#if mode !== "edit"}
 					<EditorPreview body={post.body} slug={post.slug} {assetRoot} source={mode === "split" ? editor?.scrollDOM : undefined}/>
+					{#if !mobile && !words}
+						<div class="preview-empty">
+							<svg viewBox="0 0 196 134" fill="none" stroke="currentColor" aria-hidden="true">
+								<path d="M47 33H124L150 59V126H47Z" stroke-width="2" stroke-dasharray="3 3"/>
+								<path d="M57 23H134L160 49V116H57Z" fill="currentColor" fill-opacity=".18" stroke-width="2"/>
+								<path d="M67 13H144L170 39V106H67Z" class="page-front" stroke-width="2"/>
+								<path d="M144 13V39H170" stroke-width="2"/>
+								<path d="M83 33H129M83 80H152M83 91H119" stroke-width="4"/>
+								<path d="M83 45H152V68H83Z" fill="currentColor" fill-opacity=".2" stroke="none"/>
+								<path d="M94 53H103M94 60H114M119 60H135" stroke-width="2"/>
+								<path class="md-mark" d="M18 41H77L88 52V83H18Z" stroke="none"/>
+								<path d="M30 73V51L40 62L50 51V73M68 50V70M60 62L68 70L76 62" class="md-ink" stroke-width="4"/>
+							</svg>
+							<span>输入正文后，这里会实时显示排版效果。</span>
+						</div>
+					{/if}
 				{/if}
 			</div>
 		</div>
@@ -502,9 +565,14 @@ function complete() {
 			{#if mobile}
 				<small>{words.toLocaleString()} 字符</small>
 			{:else}
-				<small><kbd>/</kbd> 补全语法<span>粘贴或拖入图片</span><kbd>Ctrl+S</kbd> {published ? "更新发布" : "存草稿"}</small>
+				<small class="document-count">
+					{#if mode !== "preview"}<span>行 <b>{line}</b>　列 <b>{column}</b></span>{/if}
+					<b>{words.toLocaleString()}</b> 字符
+				</small>
+				<small class="editor-keys"><kbd>/</kbd> 补全语法<span>粘贴或拖入图片</span><kbd>Ctrl+S</kbd> {published ? "更新发布" : "存草稿"}</small>
 			{/if}
 		</div>
+		{#if !mobile}{@render documentActions()}{/if}
 		<dialog class="media-picker" bind:this={dialog} onclose={() => { picker = null; }} aria-label="选择媒体">
 			<div class="toolbar">
 				<h3>{picker === "cover" ? "选择封面" : picker === "images" ? "插入图片" : "插入附件"}</h3>

@@ -1,6 +1,13 @@
+@font-face {
+    font-family:"Console SC";
+    src:url("../../assets/studio-watch/console-sc.woff2") format("woff2");
+    font-weight:400 600;
+    font-display:swap;
+}
 /* Reference frame is 1920 × 1080. Keep 3D descendants in one camera space.
    Clipping is specific to flat surfaces, never applied to the stage itself. */
 .watch-screen {
+    --hud-label:"Console SC","Segoe UI",Arial,sans-serif;
     --grid-opacity: .15;
     position: fixed;
     inset: 0;
@@ -22,7 +29,18 @@
    can otherwise deliver map clicks to the empty instrument instead. */
 .watch-screen .instrument {pointer-events:none}
 .hud-plane{pointer-events:none;transform:var(--projection)}
-.focused .hud-plane{transform:none;z-index:2}
+.focused .instrument{visibility:hidden}
+.focused .instrument,.focused .instrument *{animation-play-state:paused!important}
+.focused .hud-plane{
+    transform:none;
+    transform-style:flat;
+    z-index:2;
+    position:fixed;
+    inset:0;
+    width:auto;
+    height:auto;
+    margin:0;
+}
 .watch-controls,.watch-traces {
     position:absolute;inset:0;
     transform-style:preserve-3d;
@@ -95,18 +113,96 @@
     scrollbar-color:#ffe358 #3338;
 }
 
-.projection-mask {position:fixed;inset:0;background:#080808af;z-index:1}
+/* An expanded module leaves the 3-D camera and occupies the CSS viewport.
+   Keep the same Svelte tree so an open edit, selection or upload survives. */
 .dial-pane.expanded {
-    width:1152px;height:744px;
-    margin:-372px 0 0 -576px;
-    padding:20px 26px;
-    background:linear-gradient(115deg,#141414f5,#222222ee);
-    box-shadow:inset 0 0 0 1px #ffffff6e, 0 26px 95px #000a,0 0 24px #ffdc4e12;
-    border-top:4px solid #ffe14b;
-    transform:scale(var(--fit));
+    --head-height:clamp(58px,8vh,94px);
+    --gutter:clamp(18px,3.4vw,84px);
+    --bottom:2.7vh;
+    inset:0;
+    width:auto;height:auto;margin:0;
+    display:grid;
+    grid-template-rows:var(--head-height) minmax(0,1fr);
+    grid-template-columns:minmax(0,1fr);
+    padding:0 var(--gutter) var(--bottom);
+    transform:none;
+    background:
+        radial-gradient(ellipse 32% 62% at 12% 64%,#b5a13325,transparent 95%),
+        radial-gradient(ellipse 50% 75% at 72% 37%,#81858828,transparent),
+        linear-gradient(159deg,#05090df5 0%,#0e1113f0 57%,#070809f5 100%);
+    backdrop-filter:blur(22px);
     pointer-events:auto;
 }
-.watch-module.expanded {height:640px}
+.expanded .dial-head{
+    height:var(--head-height);
+    pointer-events:none;
+    user-select:none;
+    z-index:2;
+    text-shadow:none;
+}
+.dial-pane.expanded::before{
+    content:"";
+    position:absolute;
+    top:-.73vw;left:1.5vw;
+    width:clamp(140px,9.93vw,288px);
+    aspect-ratio:676/588;
+    background:url("../../assets/studio-watch/deco_common_logo_bg.png") center/contain no-repeat;
+    opacity:.071;
+    pointer-events:none;
+}
+.expanded .dial-head>div{
+    height:100%;
+    gap:clamp(12px,1.4vw,36px);
+    padding:0;border:none;
+}
+.expanded .dial-head>div::after{display:none}
+.expanded .dial-head h1{
+    display:flex;align-items:baseline;gap:.35em;
+    position:relative;
+    font:500 clamp(18px,2.15vh,30px)/1 var(--hud-label);
+    letter-spacing:0;
+    white-space:nowrap;
+}
+.expanded .dial-head h1::before{
+    content:"";
+    position:absolute;
+    left:0;bottom:calc(100% + .1em);
+    width:2.25em;height:.49em;
+    background:url("../../assets/studio-watch/deco_assembly07.png") left center/100% 100% no-repeat;
+    opacity:.41;
+}
+.expanded .dial-head h1 i{font:inherit;letter-spacing:-.06em}
+.expanded .dial-head h1 small{
+    margin-inline-start:.35em;
+    font:500 .58em/1 var(--hud-label);
+    letter-spacing:.13em;color:#aaa;
+}
+.expanded .dial-head :is(button,a){
+    position:relative;
+    border-radius:50%;
+    width:clamp(32px,3.9vh,52px);
+    height:auto;aspect-ratio:1;
+    border:1px solid #fff6;
+    background-color:#1118;color:white;
+    transition:background-color .14s,color .14s;
+}
+.expanded .dial-head a{
+    width:clamp(48px,5.78vh,88px);
+    margin-inline:-.75em;
+    background: url("../../assets/studio-watch/close_btn_bg.png") center/contain no-repeat;
+    border:none;
+}
+.expanded .dial-head button:is(:hover,:focus-visible){background-color:#ffe64b;color:#141414}
+.expanded .dial-head a:is(:hover,:focus-visible){filter:sepia(1) saturate(15);scale:1.06}
+.expanded .dial-head a svg{display:none}
+.expanded .dial-head button svg{width:55%;height:55%}
+.watch-module.expanded{
+    --accent:#ffe64b;
+    height:100%;min-height:0;min-width:0;
+}
+@media (max-width:700px){
+    .expanded .dial-head h1 small{display:none}
+}
 .watch-hint {position:absolute;bottom:2.4%;width:100%;text-align:center;pointer-events:none}
 .watch-hint :is(button,a){color:#b0afac;pointer-events:auto;font-size:clamp(8px,.7vw,16px);letter-spacing:1px;font-weight:600}
 .watch-hint :is(button,a):hover {color:white}
@@ -153,7 +249,7 @@
         transform-origin:50% 0;
     }
     .watch-module.expanded {animation-name:project-large}
-    .projection-mask {animation:watch-on .24s ease-out}
+    .dial-pane.expanded {animation:watch-on .2s ease-out}
     .projection-scan {
         display:block;
         position:absolute;
@@ -164,7 +260,7 @@
         z-index:3;
         animation:panel-lock .46s ease-out both;
     }
-    .expanded .projection-scan {inset:81px 19px auto;height:640px}
+    .expanded .projection-scan {inset:var(--head-height) var(--gutter) var(--bottom);height:auto}
     .projection-scan::before {
         content:"";
         position:absolute;

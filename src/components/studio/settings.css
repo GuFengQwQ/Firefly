@@ -1,4 +1,4 @@
-/* The compact and enlarged projections each use a fixed reference plane. */
+/* Keep both projections on the dial. Only the maximized view shares the header. */
 .watch-module .panel.settings-panel,
 .phone .panel.settings-panel {
 	min-width: 0;
@@ -50,11 +50,12 @@
 }
 .settings-panel .config-actions { gap: 10px }
 .settings-panel .config-actions [role=status] { margin-right:auto; font-size:.88em; color:var(--muted) }
+.settings-panel .reset-hint { display:none }
 
 .watch-module .panel.settings-panel {
 	--ink: #f9f8f6;
 	--muted: #d3d3d2;
-	--accent: #fff118;
+	--accent: #fdfd18;
 	--soft: #ffffff20;
 	--danger: #ff9480;
 	--pill: #eeecee;
@@ -66,26 +67,64 @@
 	--inset: 9px;
 	--size: 13px;
 	--button-x: 12px;
+	--setting-control-width: max(26%,145px);
+	--row-left: calc(1em + .45 * var(--inset));
+	--row-right: .8em;
+	--tab-height: calc(var(--tab)*.91);
+	--row-margin: calc(var(--inset) * .68);
+	--right-gutter: var(--inset);
 	height: 100%;
 	display: grid;
 	grid-template-rows: auto minmax(0,1fr);
+	grid-template-columns:minmax(0,1fr);
 	color: var(--ink);
 	font-size: var(--size);
+	font-family:"Console SC","Microsoft YaHei UI","PingFang SC",sans-serif;
 }
+/* GameSettingPanel's reference canvas is 2400 × 1350. Scale the complete
+   control set together, keeping labels readable on a smaller desktop. */
 .watch-module.expanded .panel.settings-panel {
-	--tab: 55px;
-	--glyph: 25px;
-	--gap: 6px;
-	--height: 33px;
-	--row: 48px;
-	--inset: 17px;
-	--size: 16px;
-	--button-x: 22px;
+	--ef: clamp(.48px,min(100vw / 2400,100dvh / 1350),1.25px);
+	--tab: calc(102 * var(--ef));
+	--tab-height: calc(100 * var(--ef));
+	--glyph: calc(50 * var(--ef));
+	--gap: calc(10 * var(--ef));
+	--height: calc(63 * var(--ef));
+	--row: calc(94 * var(--ef));
+	--inset: calc(26 * var(--ef));
+	--right-gutter: calc(62 * var(--ef));
+	--size: calc(31 * var(--ef));
+	--button-x: 1.35em;
+	--row-left: calc(56 * var(--ef));
+	--row-right: calc(28 * var(--ef));
+	--row-margin: 0px;
+	--setting-control-width: min(48%,calc(500 * var(--ef)));
+	position:relative;
+}
+.dial-pane.expanded[data-page=settings] .watch-module.expanded { overflow:visible }
+@media (min-width:1100px) {
+	.dial-pane.expanded[data-page=settings] .panel.settings-panel {
+		grid-template-rows:minmax(0,1fr);
+	}
+	.dial-pane.expanded[data-page=settings] .settings-panel .config-strip {
+		/* Leave space for both sets of shell controls at short widths. */
+		--tab:min(calc(102 * var(--ef)),(100vw - 610px) / 11);
+		--tab-height:min(calc(100 * var(--ef)),var(--head-height,8vh));
+		--glyph:calc(var(--tab) * .49);
+		position:absolute;
+		bottom:100%;
+		left:max(50%,calc(275px + 5.6 * var(--tab)));
+		transform:translateX(-50%);
+		height:var(--head-height,8vh);
+		width:max-content;
+		align-items:flex-start;
+	}
+	.dial-pane.expanded[data-page=settings] .config-key { margin-top:calc((var(--tab-height) - 1.45em) / 2) }
 }
 .watch-screen:has(> .watch-wallpaper) .watch-module:not(.expanded) .settings-panel {
 	background:#101013ac;
 }
-.watch-module .settings-panel > form:not([hidden]) { display: grid; grid-template-rows: minmax(0,1fr) auto }
+.watch-module .settings-panel > form:not([hidden]) { display:grid; grid-template-rows:minmax(0,1fr) auto; grid-template-columns:minmax(0,1fr) }
 .watch-module .config-strip {
 	z-index: 2;
 	justify-content: center;
@@ -95,25 +134,26 @@
 	content:"";
 	position:absolute;
 	inset-block:0;
-	width:calc(13 * var(--tab));
-	background: repeating-linear-gradient(135deg,#fff2 0 1px,transparent 1px 3px);
+	width:min(100vw,calc(13 * var(--tab)));
+	height:var(--tab-height);
+	background: url("../../assets/studio-settings/pc_tab_bg.png") center / auto 100%;
+	opacity:.15;
 	mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);
 	z-index:-1;
 }
 .watch-module .config-key {
 	position:relative;
-	margin-inline:calc(.35 * var(--tab));
-	width:1.6em;
-	line-height:1.45;
+	margin-inline:calc(.31 * var(--tab));
+	width:1.45em;
 	border:1px solid #fff6;
 	border-radius:3px;
 	background:#141416;
-	font: 600 .78em/1.4 "Segoe UI",sans-serif;
+	font: 500 .64em/1.32 "Console SC","Segoe UI",sans-serif;
 }
 .watch-module .config-key:hover { color:var(--accent); border-color:currentColor }
 .watch-module .config-tabs button {
 	width:var(--tab);
-	height:calc(var(--tab) * .91);
+	height:var(--tab-height);
 	border-radius:4px;
 	transition:background-color .15s;
 }
@@ -121,26 +161,38 @@
 	content:"";
 	position:absolute;
 	left:0;
-	top:32%;
-	height:36%;
-	border-left:1px solid #fff5;
+	top:36%;
+	height:28%;
+	border-left:max(1px,.07em) solid #fff5;
 }
 .watch-module .config-tabs button img {
 	width:var(--glyph);
 	height:var(--glyph);
 	object-fit:contain;
-	filter:brightness(0) invert();
+	filter:brightness(0) invert() drop-shadow(0 1px 2px #0007);
 	transition:transform .15s;
 }
 .watch-module .config-tabs button:hover { background-color:#ffffff34 }
 .watch-module .config-tabs button:hover img { transform:translateY(-1px) }
 .watch-module .config-tabs [aria-selected=true] {
-	background:var(--accent) url("../../assets/studio-settings/setting_btn_active.png") 82% center / auto 100%;
+	width:calc(1.225 * var(--tab));
+	background:transparent;
 }
-.watch-module .config-tabs [aria-selected=true] + button::before,
-.watch-module .config-tabs [aria-selected=true]::before { visibility:hidden }
+.watch-module .config-tabs [aria-selected=true] + button::before { visibility:hidden }
+.watch-module .config-tabs button[aria-selected=true]::before {
+	content:"";
+	position:absolute;
+	top:0;
+	left:-12%;
+	width:124%;
+	height:108%;
+	background:url("../../assets/studio-settings/tab_slc_pc_03.png") center / 100% 100%;
+	border:0;
+	pointer-events:none;
+}
 .watch-module .config-tabs [aria-selected=true] img { filter:brightness(0) }
-.watch-module .config-tabs button:focus-visible { outline-offset:-3px; outline-color:#fff }
+.watch-module .config-tabs button:focus-visible { outline-offset:-3px; outline-color:white }
+.watch-module .config-tabs [aria-selected=true]:focus-visible::before { outline:2px solid #242424; outline-offset:-5px; width:100%; left:0; background-size:124% 100% }
 .watch-module .config-tabs button span {
 	opacity:0;
 	pointer-events:none;
@@ -163,9 +215,34 @@
 	scrollbar-width:thin;
 	scrollbar-gutter:stable;
 	scrollbar-color:#dddbdc #ffffff1f;
-	padding:var(--inset) var(--inset) 3px;
+	padding:var(--inset) var(--right-gutter) 3px var(--inset);
 	scroll-padding-block:var(--inset);
 }
+.watch-module.expanded .config-page {
+	/* The heading begins 36 game units to the left of each content row. */
+	margin-left:calc(-16 * var(--ef));
+	padding-left:calc(16 * var(--ef) + var(--inset));
+}
+.watch-module.expanded form .config-page {
+	padding-bottom:1em;
+	mask-image:linear-gradient(#000 calc(100% - .9em),#0004);
+}
+/* Keep a native draggable scrollbar, with a narrow painted track. */
+@supports selector(::-webkit-scrollbar) {
+	.watch-module.expanded form .config-page { scrollbar-width:auto; scrollbar-color:auto }
+	.watch-module.expanded form .config-page::-webkit-scrollbar { width:10px }
+	.watch-module.expanded form .config-page::-webkit-scrollbar-track,
+	.watch-module.expanded form .config-page::-webkit-scrollbar-thumb {
+		border-inline:3px solid transparent;
+		border-radius:8px;
+		background-color:#fff3;
+		background-clip:padding-box;
+	}
+	.watch-module.expanded form .config-page::-webkit-scrollbar-track { margin-block:var(--inset) }
+	.watch-module.expanded form .config-page::-webkit-scrollbar-thumb { background-color:#fffb }
+	.watch-module.expanded form .config-page::-webkit-scrollbar-thumb:hover { background-color:white }
+}
+.watch-module.expanded .config-item small { font-size:.76em; line-height:1.15 }
 .watch-module .config-heading {
 	position:relative;
 	display:flex;
@@ -180,25 +257,33 @@
 	background: linear-gradient(#fff6,#fff6) left .4em bottom / calc(100% - 4em) 1px no-repeat;
 }
 .watch-module .config-heading:first-child { margin-top:0 }
+.watch-module.expanded .config-heading {
+	margin: .65em -1em .57em -1.15em;
+	font-weight:500;
+	font-size:1em;
+	line-height:1.12;
+	padding:0 .3em .08em;
+	background-size:calc(100% - 3.65em) max(1px,.063em);
+}
+.watch-module.expanded .config-heading:first-child { margin-top:0 }
 .watch-module .config-heading::after {
 	content:"";
 	position:absolute;
 	right:0;
-	bottom:-2px;
-	width:3.1em;
-	height:5px;
-	background:
-		linear-gradient(#fff7,#fff7) right center / 5px 5px no-repeat,
-		linear-gradient(90deg,transparent 15%,#fff7 15% 45%,transparent 45% 57%,#fff7 57% 95%,transparent 95%) left center / calc(100% - 12px) 2px no-repeat,
-		url("../../assets/studio-settings/setting_deco_line.png") left center / 68% 1px no-repeat;
+	bottom:-.12em;
+	width:3em;
+	height:.35em;
+	background:url("../../assets/studio-settings/deco_hub_img_07.png") center / 100% 100% no-repeat;
+	transform:scaleX(-1);
+	opacity:.5;
 }
 .watch-module .config-item {
 	border:1px solid transparent;
 	border-radius:3px;
-	margin-inline:calc(var(--inset) * .68);
+	margin-inline:var(--row-margin);
 	min-height:var(--row);
 	isolation:isolate;
-	padding:var(--gap) .8em var(--gap) calc(1em + .45 * var(--inset));
+	padding:var(--gap) var(--row-right) var(--gap) var(--row-left);
 	font-weight:500;
 	transition:background-color .15s,border-color .15s;
 }
@@ -217,8 +302,12 @@
 	border-image:url("../../assets/studio-settings/bg_common_r2_p2_02.png") 16 fill / calc(var(--row)*.16) / calc(var(--row)*.045);
 	opacity:.4;
 }
+.watch-module .config-item:has(input[role=switch])::after {
+	--toggle-texture:url("../../assets/studio-settings/deco_settings_texture02.png");
+}
 .watch-module .config-item::after {
 	background:
+		var(--toggle-texture,none) right center / calc(var(--setting-control-width) + 2 * var(--row-right)) 100% no-repeat,
 		url("../../assets/studio-settings/deco_settings_texture.png") left center / calc(var(--row)*1.27) 100% no-repeat,
 		url("../../assets/studio-settings/deco_settings_bg_contour.png") left calc(var(--row)*.27) center / calc(var(--row)*4.7) 100% no-repeat,
 		url("../../assets/studio-settings/deco_settings_mask_texture.png") right center / min(56%,calc(var(--row)*9.96)) 100% no-repeat;
@@ -243,7 +332,7 @@
 .watch-module .config-item :is(input:not([type=checkbox],[type=range]),textarea) { width:59%; flex:none }
 .watch-module .config-item.picture :is(input:not([type=checkbox],[type=range]),textarea) { width:48% }
 .watch-module:not(.expanded) .config-item.picture button span { display:none }
-.watch-module .config-item :is(input[type=number],input[type=date],select) { width:max(26%,145px); flex:none }
+.watch-module .config-item :is(input[type=number],input[type=date],select) { width:var(--setting-control-width); flex:none }
 .watch-module .config-item :is(input,textarea)::placeholder { color:#656568 }
 .watch-module .settings-panel .config-item textarea { border-radius:12px; padding-block:.5em; line-height:1.45 }
 .watch-module .settings-panel .config-item select {
@@ -296,6 +385,8 @@
 	width:clamp(132px,21%,250px);
 	flex:none;
 }
+.watch-module.expanded .config-slider { width:min(42%,calc(399 * var(--unit))) }
+.watch-module.expanded .config-item output { min-width:calc(92 * var(--ef)) }
 .watch-module .config-slider::before,
 .watch-module .config-slider::after {
 	content:"";
@@ -332,13 +423,125 @@
 .watch-module .settings-panel .config-button:enabled:hover { outline:1px solid var(--pill); outline-offset:2px }
 .watch-module .config-actions { padding:calc(var(--gap) + 2px) calc(var(--inset) + 6px) 4px }
 .watch-module .config-actions .save:enabled { background:var(--accent) }
-.watch-module .config-actions button:first-child {
+.watch-module:not(.expanded) .config-actions .reset {
 	flex-direction:row-reverse;
 	background:var(--pill) url("../../assets/studio-settings/deco_settings_bg_contour.png") right center / auto 100% no-repeat;
 }
+/* Single reset prompt when clean. Editing exposes both undo and apply. */
+.watch-module.expanded .settings-panel :is(.config-actions,.display-actions) {
+	padding:calc(27 * var(--ef)) calc(var(--right-gutter) + 1.45em) calc(29 * var(--ef)) var(--inset);
+	gap:1em;
+	background:none;
+}
+.watch-module.expanded .config-actions [role=status] { order:-1; color:var(--ink); font-size:1em }
+.watch-module.expanded .config-actions .saved,
+.watch-module.expanded .settings-panel .clean :is(.undo,.save) { display:none }
+.watch-module.expanded .settings-panel .reset-hint { display:inline; margin-right:auto }
+.watch-module.expanded .settings-panel :is(.config-actions,.display-actions) .config-button {
+	position:relative;
+	color:#444;
+	width:calc(374 * var(--ef));
+	min-height:calc(68 * var(--ef));
+	font-size:.91em;
+	padding-inline:2.1em;
+	box-shadow:0 0 0 calc(2.5 * var(--ef)) #161617,0 0 0 calc(6 * var(--ef)) var(--pill),0 .15em .4em #000b;
+	transition:filter .1s,transform .1s;
+}
+.watch-module.expanded .settings-panel :is(.config-actions,.display-actions) .config-button:enabled:hover {
+	outline:none;
+	filter:brightness(1.09);
+	transform:translateY(-1px);
+}
+.watch-module.expanded .settings-panel :is(.config-actions,.display-actions) .config-button:enabled:active { transform:translateY(2px); filter:brightness(.84) }
+.watch-module.expanded .settings-panel :is(.config-actions,.display-actions) .config-button:focus-visible { outline:2px solid var(--accent); outline-offset:.36em }
+.watch-module.expanded .settings-panel :is(.config-actions,.display-actions) svg { display:none }
+.watch-module.expanded .settings-panel :is(.config-actions,.display-actions) .config-button::before {
+	content:"";
+	position:absolute;
+	inset:0;
+	pointer-events:none;
+	border-radius:inherit;
+	background:#18181859;
+	mask:
+		url("../../assets/studio-settings/deco_btnline.png") left 1em center / 1.65em .55em no-repeat,
+		url("../../assets/studio-settings/deco_btn_contour_lines.png") right 1.15em center / auto 100% no-repeat;
+}
+.watch-module.expanded .settings-panel :is(.config-actions,.display-actions) .config-button::after {
+	content:"";
+	position:absolute;
+	right:.45em;
+	width:1.9em;
+	height:1.9em;
+	background:currentColor;
+	mask:var(--suffix) center / contain no-repeat;
+	pointer-events:none;
+}
+.watch-module .settings-panel .reset { --suffix:url("../../assets/studio-settings/icon_suffix_interactive.png") }
+.watch-module .settings-panel .undo { --suffix:url("../../assets/studio-settings/icon_suffix_cancel.png") }
+.watch-module .settings-panel .save { --suffix:url("../../assets/studio-settings/icon_suffix_confirm.png") }
+.watch-module.expanded .settings-panel .display-options {
+	height:100%;
+	grid-template-rows:minmax(0,1fr) auto;
+}
+.watch-module.expanded .settings-panel .display-columns {
+	gap:calc(var(--inset) * 3);
+	padding:4px;
+	overflow:auto;
+	overscroll-behavior:contain;
+	scrollbar-width:thin;
+}
+.watch-module.expanded .settings-panel .display-group { gap:var(--gap) }
+.watch-module.expanded .settings-panel .display-group .config-heading { margin-inline:0 }
+.watch-module.expanded .settings-panel .display-group .login-note { font-size:.85em }
+.watch-module.expanded .settings-panel .display-group .operator-list img { max-width:calc(174 * var(--ef)) }
+.watch-module.expanded .settings-panel .display-group .operator-list span { font-size:.85em }
+.watch-module.expanded .settings-panel .background-picker .sample { max-width:none }
+.watch-module.expanded .settings-panel .display-actions {
+	position:static;
+	padding:calc(27 * var(--ef)) 1.2em calc(29 * var(--ef)) 0;
+}
+@media (max-width:900px) {
+	.watch-module.expanded .settings-panel :is(.config-actions,.display-actions) .config-button {
+		width:9.5em;
+		padding-inline:1.25em;
+	}
+	.watch-module.expanded .settings-panel :is(.config-actions,.display-actions) .config-button::before { display:none }
+	.watch-module.expanded .settings-panel :is(.config-actions,.display-actions) .config-button::after { width:1.6em }
+}
+@media (max-width:670px) {
+	/* A narrow PC window keeps the dial, including its Q/E shortcuts. */
+	.watch-module.expanded .panel.settings-panel {
+		--tab:min(47px,8vw);
+		--glyph:calc(.5 * var(--tab));
+		--tab-height:var(--tab);
+		--row-left:1em;
+		--right-gutter:var(--inset);
+		--setting-control-width:min(50%,160px);
+	}
+	.watch-module.expanded .config-strip::before { width:100% }
+	.watch-module.expanded .config-heading { margin-right:0 }
+	.watch-module.expanded .config-item.picture button span { display:none }
+	.watch-module.expanded .config-item.picture .config-button { padding-inline:.75em }
+	.watch-module.expanded .settings-panel :is(.config-actions,.display-actions) {
+		padding-inline:var(--inset);
+		gap:.75em;
+	}
+	.watch-module.expanded .settings-panel :is(.config-actions,.display-actions) .config-button {
+		padding-inline:.75em;
+		width:auto;
+		min-width:6em;
+	}
+	.watch-module.expanded .settings-panel :is(.config-actions,.display-actions) .config-button::after { display:none }
+	.watch-module.expanded .config-actions [role=status] { font-size:.88em }
+}
+@media (max-width:400px) {
+	.watch-module.expanded .config-actions:not(.clean) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) }
+	.watch-module.expanded .config-actions:not(.clean) [role=status] { grid-column:1/-1 }
+	.watch-module.expanded .settings-panel .config-actions .config-button { min-width:0 }
+}
 @media (prefers-reduced-motion:no-preference) {
 	.watch-module .config-page:not([hidden]) { animation:config-enter 170ms cubic-bezier(.18,.7,.17,1) }
-	@keyframes config-enter { from { opacity:.35; transform:translateX(7px) } }
+	@keyframes config-enter { from { opacity:.35; transform:translateY(-4px) } }
 }
 
 /* The phone layout follows the mobile shell, including on landscape devices. */
