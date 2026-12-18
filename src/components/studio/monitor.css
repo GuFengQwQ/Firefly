@@ -1,0 +1,187 @@
+/* The dial and the expanded view share the watch's scrollport. Size the
+   cards by available panel width rather than by the outer viewport. */
+.system-panel {
+	container: monitor / inline-size;
+	font-variant-numeric: tabular-nums;
+}
+.system-panel section {
+	font-size: clamp(13px, 1.42cqi, 26px);
+}
+.system-panel section + section { margin-top: 1.6em; }
+.system-panel header,
+.system-panel h2,
+.system-panel button,
+.monitor-card h3,
+.monitor-reading {
+	display: flex;
+	align-items: center;
+}
+.system-panel header {
+	margin-bottom: .8em;
+	gap: 1em;
+	flex-wrap: wrap;
+}
+.system-panel h2 {
+	font-size: 1.18em;
+	line-height: 1.5;
+	margin-right: auto;
+}
+.system-panel h2::before {
+	content: "";
+	width: .32em;
+	height: 1.05em;
+	margin-right: .52em;
+	background: var(--accent);
+}
+.watch-module .system-panel h2 {
+	flex: 1 0 auto;
+}
+.watch-module .system-panel h2::after {
+	content: "";
+	flex: 1;
+	height: 1px;
+	margin-left: .9em;
+	background: var(--line);
+}
+.system-panel header span {
+	min-width: 0;
+	color: var(--muted);
+	font-size: .94em;
+	overflow-wrap: anywhere;
+}
+.watch-module .system-panel header span + span {
+	border-inline-start: 1px solid var(--line);
+	padding-inline-start: 1em;
+}
+.system-panel button {
+	justify-content: center;
+	gap: .52em;
+	height: 2.45em;
+	min-width: 6.2em;
+	font-size: .94em;
+	font-weight: 600;
+	color: var(--ink);
+	background: var(--soft);
+	clip-path: var(--notch);
+}
+.system-panel button:is(:hover, :focus-visible) {
+	background: var(--accent);
+	color: var(--on-accent);
+}
+.monitor-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: .8em;
+}
+.watch-module .system-panel .monitor-card {
+	position: relative;
+	isolation: isolate;
+	box-shadow: none;
+	background: #e8e8e5;
+	color: #1c1c1e;
+	border-radius: 0;
+	padding: 1.08em 1.15em 1.2em;
+}
+.watch-module .monitor-card::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: url("../../assets/studio-settings/deco_btn_contour_lines.png") no-repeat right top / auto 82%;
+	opacity: .64;
+	pointer-events: none;
+}
+.monitor-card h3 {
+	font: 600 1.18em/1.3 var(--hud-label, "Segoe UI", "Microsoft YaHei UI", sans-serif);
+	gap: .55em;
+}
+.monitor-card h3 small {
+	margin-left: auto;
+	font: 700 .67em/1.2 "Segoe UI", sans-serif;
+	letter-spacing: .14em;
+	color: #555557;
+}
+.monitor-reading {
+	justify-content: space-between;
+	gap: .36em;
+	margin-top: 1.16em;
+	align-items: baseline;
+	flex-wrap: wrap;
+}
+.monitor-reading strong {
+	overflow-wrap: anywhere;
+	font: 700 3.32em/1 Arial, sans-serif;
+	letter-spacing: -.045em;
+}
+.monitor-reading small {
+	margin-left: .29em;
+	font-size: .44em;
+	letter-spacing: 0;
+}
+.monitor-reading span {
+	font-size: .94em;
+	font-weight: 600;
+	color: #444448;
+}
+.monitor-rail {
+	position: relative;
+	margin-top: .9em;
+	height: .92em;
+	border: .17em solid #202022;
+	background: #444448;
+}
+.monitor-rail::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: repeating-linear-gradient(90deg, transparent 0 calc(5% - .14em), #202022 calc(5% - .14em) 5%);
+}
+.monitor-rail div {
+	height: 100%;
+	background: var(--accent);
+	transition: width .22s ease-out;
+}
+.watch-module .system-panel a.monitor-card {
+	clip-path: var(--notch);
+	transition: background-color .14s;
+}
+.watch-module .system-panel a.monitor-card:is(:hover, :focus-visible) {
+	background-color: var(--accent);
+}
+a.monitor-card .monitor-reading svg { align-self: center; }
+@container monitor (width < 485px) {
+	.watch-module .system-panel header span {
+		order: 1;
+		flex: 1 0 auto;
+	}
+	.watch-module .system-panel header span:first-of-type { flex: 0 1 auto; }
+	.watch-module .system-panel h2 { flex: 1 0 50%; }
+	.monitor-card h3 small { display: none; }
+	.watch-module article.monitor-card .monitor-reading { flex-direction: column; }
+	.watch-module .monitor-reading strong { font-size: 8cqi; }
+	.watch-module a.monitor-card .monitor-reading svg { display: none; }
+}
+
+/* The phone version keeps the Material palette, shapes and tap targets. */
+.phone .system-panel section { font-size: 16px; }
+.phone .system-panel header { gap: .5em; }
+.phone .system-panel header span { order: 1; flex-basis: 100%; }
+.phone .system-panel button { min-height: 48px; border-radius: 25px; }
+.phone .monitor-card h3 { font-size: 1.12em; }
+.phone .monitor-card h3 small { display: none; }
+.phone .monitor-reading strong { font-size: 2.38em; }
+.phone .monitor-reading span { color: var(--muted); }
+.phone .monitor-rail {
+	background: var(--soft);
+	height: 8px;
+	border: 0;
+	border-radius: 8px;
+	overflow: hidden;
+}
+.phone .monitor-rail::after { content: none; }
+.phone .system-panel section:first-child .monitor-grid { grid-template-columns: 1fr; }
+.phone .system-panel a.monitor-card { padding: .85em; }
+.phone .system-panel a.monitor-card h3 { font-size: .98em; }
+.phone a.monitor-card .monitor-reading strong { font-size: min(8cqi, 2.1em); }
+.phone a.monitor-card .monitor-reading svg { display: none; }
+.phone .system-panel a.monitor-card:active { background: var(--soft); }

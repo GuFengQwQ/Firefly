@@ -1,6 +1,6 @@
 <script lang="ts">
-import { Check, Images, RotateCcw, X } from "lucide-svelte";
-import { onDestroy } from "svelte";
+import { Check, ChevronRight, Images, RotateCcw, X } from "lucide-svelte";
+import { onDestroy, onMount } from "svelte";
 import { get } from "svelte/store";
 import {
 	automaticQuality,
@@ -13,9 +13,10 @@ import {
 	setLogin,
 	setReduced,
 } from "./appearance";
+import CardPicker from "./CardPicker.svelte";
 import ConfigSlider from "./ConfigSlider.svelte";
 import ConfigSwitch from "./ConfigSwitch.svelte";
-import { toast } from "./client";
+import { api, toast } from "./client";
 import {
 	adjustments,
 	type Display,
@@ -25,7 +26,9 @@ import {
 	qualities,
 } from "./display";
 import ImageLibrary from "./ImageLibrary.svelte";
-import { sound } from "./login-audio";
+import { changeSound, levels, sound } from "./login-audio";
+import { friendCard, namecard } from "./namecards";
+import type { Friend } from "./social";
 import Wallpaper from "./Wallpaper.svelte";
 
 let { login = false }: { login?: boolean } = $props();
@@ -37,9 +40,18 @@ const portraits = import.meta.glob<string>("../../assets/studio-actors/*.png", {
 const actors = Object.keys(operators) as Array<keyof typeof operators>;
 const sliders = Object.keys(adjustments) as Array<keyof typeof adjustments>;
 let draft = $state<Display>({ ...get(savedDisplay) });
+let friends = $state<Friend[]>([]);
+let friendError = $state(false);
+let target = $state(0);
+let edits = $state<Record<number, string>>({});
+let selector = $state<"profile" | "friend">();
+const profile = $derived(namecard(draft.profileCard));
+const friend = $derived(friends.find((item) => item.id === target));
+const custom = $derived(friend ? edits[target] ?? friend.card : draft.friendCard);
+const sample = $derived(friendCard(target, custom, draft.friendCard));
 let current = $derived(login ? $loginChoice : draft);
 let change = $derived(
-	Object.keys(draft).some(
+	Object.keys(edits).length > 0 || Object.keys(draft).some(
 		(key) =>
 			draft[key as keyof Display] !== $savedDisplay[key as keyof Display],
 	),
@@ -47,6 +59,26 @@ let change = $derived(
 let busy = $state(false);
 let picking = $state(false);
 let failed = $state(false);
+
+async function loadFriends() {
+	friendError = false;
+	try {
+		friends = (await api<{ items: Friend[] }>("/friends")).items;
+	} catch {
+		friendError = true;
+	}
+}
+
+onMount(() => {
+	if (!login) void loadFriends();
+});
+
+function selectCard(id: string) {
+	if (selector === "profile") draft.profileCard = id;
+	else if (!friend) draft.friendCard = id;
+	else if (friend.card === id) delete edits[target];
+	else edits[target] = id;
+}
 
 function choose(part: Partial<LoginDisplay>) {
 	if (login) {
@@ -64,7 +96,12 @@ function selectBackground(url: string) {
 async function save() {
 	busy = true;
 	try {
-		await saveDisplay(draft);
+		const changes = { ...edits };
+		await saveDisplay(draft, changes);
+		for (const item of friends) {
+			if (item.id in changes) item.card = changes[item.id];
+		}
+		edits = {};
 		toast("已保存后台外观");
 	} catch (e) {
 		toast((e as Error).message, "error");
@@ -118,9 +155,47 @@ onDestroy(() => {
 			<button type="button" onclick={() => setLogin(null)}>跟随后台</button>
 		</div>
 	{/if}
+	{#if !login}
+		<h2 class="config-heading">声音</h2>
+		<div class="config-item">
+			<span>开启声音<small>仅此浏览器，即时生效</small></span>
+			<ConfigSwitch title="开启声音" checked={!$levels.muted} change={(v)=>changeSound({muted:!v})}/>
+		</div>
+		{#each ["effects","music"] as key}
+			{@const channel = key === "music" ? "music" : "effects"}
+			{@const title = channel === "music" ? "登录音乐" : "操作音效"}
+			<div class="config-item adjustment">
+				<span>{title}</span>
+				<ConfigSlider {title} min={0} max={100} unit="%" bind:value={()=> $levels[channel], (v)=>changeSound({[channel]:v,muted:false})} />
+			</div>
+		{/each}
+	{/if}
 	</section>
 	{#if !login}
 	<section class="display-group">
+		<h2 class="config-heading">名片</h2>
+		<div class="config-item card-selection">
+			<span>个人名片<small>{profile.operator ? profile.operator+" · " : ""}{profile.name}</small></span>
+			<button type="button" data-sound="popup-open" aria-label="选择个人名片" disabled={busy} onclick={()=>selector="profile"}>
+				<img src={profile.image} alt={profile.name} /><ChevronRight size={18}/>
+			</button>
+		</div>
+		<div class="config-item card-target">
+			<span>好友名片</span>
+			<select aria-label="设置好友名片的对象" bind:value={target}>
+				<option value={0}>默认名片</option>
+				{#each friends as item (item.id)}
+					<option value={item.id}>{item.title}{item.id in edits ? " ＊" : ""}</option>
+				{/each}
+			</select>
+			{#if friendError}<button type="button" class="config-button" onclick={loadFriends}>重新加载友链</button>{/if}
+		</div>
+		<div class="config-item card-selection" class:changed={!!friend && target in edits}>
+			<span>{custom ? sample.name : friend ? "跟随默认" : "自动分配"}<small>{friend ? "只应用于当前好友" : "用于未单独指定的好友"}</small></span>
+			<button type="button" data-sound="popup-open" aria-label="选择好友名片" disabled={busy} onclick={()=>selector="friend"}>
+				<img src={sample.banner} alt={sample.name} /><ChevronRight size={18}/>
+			</button>
+		</div>
 		<h2 class="config-heading">桌面表盘背景</h2>
 		<div class="config-item background-picker">
 			<span class="sample"><Wallpaper display={draft} preview onerror={()=>failed=true}/></span>
@@ -143,11 +218,18 @@ onDestroy(() => {
 	{#if !login}
 		<div class="display-actions" class:clean={!change}>
 			{#if !change}<span class="reset-hint">恢复「后台外观」默认设置</span>{/if}
-			<button type="button" class="config-button reset" disabled={busy} onclick={()=>{draft={...defaults};failed=false}}><RotateCcw size={14}/>恢复默认</button>
+			<button type="button" class="config-button reset" disabled={busy} onclick={()=>{draft={...defaults};failed=false;edits={};target=0}}><RotateCcw size={14}/>恢复默认</button>
 			<button type="button" class="config-button save save-display" disabled={!change || busy} onclick={save}><Check size={16}/>{busy?"保存中…":"保存外观"}</button>
 		</div>
 		{#if picking}
 			<ImageLibrary title="选择表盘背景" onSelect={selectBackground} onClose={()=>picking=false}/>
+		{/if}
+		{#if selector}
+			<CardPicker title={selector==="profile"?"选择个人名片":"选择好友名片"}
+				value={selector==="profile"?draft.profileCard:custom}
+				reset={selector==="profile"?defaults.profileCard:""}
+				fallback={friend ? friendCard(target,"",draft.friendCard).id : ""}
+				banner={selector==="friend"} onselectcard={selectCard} onclose={()=>selector=undefined}/>
 		{/if}
 	{/if}
 </div>
@@ -182,6 +264,10 @@ onDestroy(() => {
 .clear{display:grid;place-items:center;width:29px;height:29px;border-radius:50%;background:var(--soft)}
 .display-actions{position:sticky;bottom:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:9px 4px;background:linear-gradient(90deg,transparent,#1c1c1df7 54%);z-index:1}
 .display-options .config-button{display:inline-flex;gap:5px;align-items:center;justify-content:center}
+.card-selection button{display:flex;align-items:center;justify-content:flex-end;gap:.5em;max-width:52%;min-height:44px}
+.card-selection img{display:block;min-width:0;width:auto;max-width:calc(100% - 1.6em);max-height:4.2em}
+.card-selection button:hover img{outline:2px solid var(--accent);outline-offset:2px}
+.card-target select{overflow:hidden;text-overflow:ellipsis}
 .display-options .save-display:enabled{background:#fff118;color:#121212}
 .adjustment :global(output){min-width:46px;text-align:right;font-variant-numeric:tabular-nums}
 :global([data-device=mobile]) .display-actions{background:var(--panel)}

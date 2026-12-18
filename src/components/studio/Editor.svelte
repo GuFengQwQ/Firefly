@@ -4,7 +4,6 @@ import { redo, undo } from "@codemirror/commands";
 import { StateEffect } from "@codemirror/state";
 import {
 	EditorView,
-	gutters,
 	highlightActiveLine,
 	highlightActiveLineGutter,
 	tooltips,
@@ -39,6 +38,7 @@ import { onMount, tick } from "svelte";
 import { api, type Post, toast } from "./client";
 import EditorPreview from "./EditorPreview.svelte";
 import { createEditor, wrap } from "./editor-code";
+import codeStyles from "./editor-code.css?inline";
 import {
 	downloadMarkdown,
 	emptyPost,
@@ -46,6 +46,7 @@ import {
 	parseTags,
 	readMarkdown,
 } from "./editor-files";
+import { sound } from "./login-audio";
 import Media from "./Media.svelte";
 import type { FileMedia, MediaKind } from "./media-types";
 import { blogUrl } from "./urls";
@@ -66,6 +67,7 @@ let editor = $state.raw<EditorView>();
 let line = $state(1);
 let column = $state(1);
 let host = $state<HTMLDivElement>();
+let sourceFrame = $state<HTMLIFrameElement>();
 let fileInput = $state<HTMLInputElement>();
 let title = $state<HTMLInputElement>();
 let dialog = $state<HTMLDialogElement>();
@@ -136,6 +138,75 @@ function applyPost({ assetRoot: root, ...data }: Post) {
 	}
 }
 
+// CodeMirror measures virtual lines and pointer positions in client pixels.
+// Keep its layout in an empty, same-origin document so only the viewport is
+// projected by the parent dial. A long scroll range never crosses the camera.
+function mountSource(element: HTMLDivElement) {
+	const doc = sourceFrame?.contentDocument;
+	if (!doc) return element;
+	const style = doc.createElement("style");
+	style.textContent = `
+		html, body { height: 100%; margin: 0; overflow: hidden; color-scheme: dark; }
+		body { container: source / inline-size; scrollbar-color: var(--accent) #15151788; }
+		*, *::after, *::before { box-sizing: border-box; }
+		${codeStyles}`;
+	doc.head.append(style);
+	doc.documentElement.classList.add("watch-module");
+	doc.documentElement.lang = document.documentElement.lang;
+	doc.body.className = "ff-editor";
+	const theme = getComputedStyle(element);
+	doc.body.style.fontFamily = theme.fontFamily;
+	for (const token of [
+		"--ink",
+		"--muted",
+		"--line",
+		"--accent",
+		"--on-accent",
+		"--carbon",
+		"--code-tone",
+		"--bg",
+	])
+		doc.body.style.setProperty(token, theme.getPropertyValue(token));
+	doc.addEventListener("keydown", shortcut);
+	return doc.body;
+}
+
+// Preserve the first visible line when reading away from the cursor.
+// Capture it before the frame changes size and CodeMirror reflows its lines.
+let readingPosition: ReturnType<EditorView["scrollSnapshot"]> | undefined;
+const rememberPosition = {
+	read(view: EditorView) {
+		const height = view.scrollDOM.clientHeight;
+		if (!height) return;
+		const caret = view.coordsAtPos(view.state.selection.main.head);
+		readingPosition =
+			caret && caret.bottom > 0 && caret.top < height
+				? undefined
+				: view.scrollSnapshot();
+	},
+};
+
+$effect(() => {
+	const doc = sourceFrame?.contentDocument;
+	if (!doc) return;
+	const view = editor;
+	doc.documentElement.classList.toggle("expanded", maximized);
+	const resize = () =>
+		doc.body.style.setProperty(
+			"--editor-size",
+			`${Math.min(19, Math.max(16, innerWidth * 0.0104))}px`,
+		);
+	resize();
+	if (view)
+		view.dispatch({
+			effects:
+				readingPosition ??
+				EditorView.scrollIntoView(view.state.selection.main.head),
+		});
+	window.addEventListener("resize", resize);
+	return () => window.removeEventListener("resize", resize);
+});
+
 async function initialize() {
 	loadError = "";
 	try {
@@ -151,17 +222,14 @@ async function initialize() {
 		ready = true;
 		await tick();
 		if (disposed || !host) return;
-		editor = createEditor(host, post.body, {
+		editor = createEditor(mountSource(host), post.body, {
 			mobile,
 			onChange: (value) => {
 				post.body = value;
 			},
 			onFile: (file) => void receiveFile(file),
 		});
-		if (!mobile && shell) {
-			const panel = shell;
-			// The dial is a projected, clipped surface. Limit suggestions to its
-			// bounds instead of using the whole browser viewport as free space.
+		if (!mobile) {
 			editor.dispatch({
 				effects: StateEffect.appendConfig.of([
 					highlightActiveLine(),
@@ -169,33 +237,18 @@ async function initialize() {
 					EditorView.updateListener.of(
 						({ state, selectionSet, docChanged }) => {
 							if (!selectionSet && !docChanged) return;
+							readingPosition = undefined;
 							const head = state.selection.main.head;
 							const row = state.doc.lineAt(head);
 							line = row.number;
 							column = head - row.from + 1;
 						},
 					),
-					// A sticky gutter's projected edge can cover the first columns
-					// in CodeMirror's geometry checks. Lines wrap here anyway.
-					gutters({ fixed: false }),
-					tooltips({
-						position: "absolute",
-						tooltipSpace: () => {
-							const { left, right, top, bottom, height } =
-								panel.getBoundingClientRect();
-							return {
-								left,
-								right,
-								top: top + height * 0.07,
-								bottom: bottom - height * 0.09,
-							};
-						},
+					EditorView.domEventHandlers({
+						scroll: (_, view) => view.requestMeasure(rememberPosition),
 					}),
-					EditorView.scrollHandler.of((view, range) => {
-						if (range.head !== 0) return false;
-						view.scrollDOM.scrollTop = 0;
-						return true;
-					}),
+					EditorView.scrollMargins.of(() => ({ top: 5, bottom: 8 })),
+					tooltips({ position: "absolute" }),
 				]),
 			});
 		}
@@ -339,6 +392,7 @@ function shortcut(event: KeyboardEvent) {
 	if (!ready || busy || backup || picker || event.isComposing) return;
 	if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
 		event.preventDefault();
+		if (event.view !== window) sound("confirm");
 		void save(!published);
 	}
 }
@@ -534,7 +588,11 @@ function complete() {
 						<button title="撤销" aria-label="撤销" onclick={() => editor && undo(editor)}><Undo2 size={17}/></button>
 						<button title="重做" aria-label="重做" onclick={() => editor && redo(editor)}><Redo2 size={17}/></button>
 					</div>
-					<div class="editor-host" bind:this={host}></div>
+					<div class="editor-host" bind:this={host}>
+						{#if !mobile}
+							<iframe title="Markdown 编辑器" bind:this={sourceFrame}></iframe>
+						{/if}
+					</div>
 				</div>
 				{#if mode !== "edit"}
 					<EditorPreview body={post.body} slug={post.slug} {assetRoot} source={mode === "split" ? editor?.scrollDOM : undefined}/>

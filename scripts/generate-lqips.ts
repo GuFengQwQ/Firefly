@@ -12,6 +12,8 @@ const OUTPUT_FILE = "src/constants/lqips.json";
 const IGNORE_DIRS = [
 	"public/favicon/**",
 	"public/pio/**",
+	"public/studio-cards/**",
+	"src/assets/studio-*/**",
 	"public/assets/images/effects/**",
 	"public/assets/music/**",
 	"public/vndb-covers/**",

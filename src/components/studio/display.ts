@@ -21,12 +21,16 @@ export type LoginDisplay = {
 };
 export type Display = LoginDisplay & {
 	wallpaper: string;
+	profileCard: string;
+	friendCard: string;
 } & Record<keyof typeof adjustments, number>;
 
 export const defaults: Display = {
 	actor: "endminf",
 	quality: "auto",
 	wallpaper: "",
+	profileCard: "business_card_topic_chr_0036_jsspsi",
+	friendCard: "",
 	blur: 6,
 	brightness: 54,
 	saturation: 75,

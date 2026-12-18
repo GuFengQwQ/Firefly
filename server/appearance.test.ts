@@ -23,6 +23,8 @@ test("appearance only accepts validated media library paths and known operators"
 	);
 	for (const patch of [
 		{ actor: "__proto__" },
+		{ profileCard: "" },
+		{ friendCard: "not-a-card" },
 		{ quality: "4k" },
 		{ blur: 33 },
 		{ brightness: 12.5 },

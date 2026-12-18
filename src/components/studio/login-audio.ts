@@ -15,7 +15,7 @@ const endingLead = beat / 2;
 const key = "console.login.sound";
 const defaults = { muted: false, music: 65, effects: 85 };
 type Levels = typeof defaults;
-type Effect =
+export type Effect =
 	| "common"
 	| "enter"
 	| "close"
@@ -64,21 +64,21 @@ function nextBeat(start: number, threshold: number) {
 
 // All sources use one audio clock. A suspended browser context waits for a
 // gesture without advancing the score or scheduling a second copy of it.
-class LoginMixer {
+class StudioMixer {
 	private ctx = new AudioContext({ latencyHint: "interactive" });
 	private stop = new AbortController();
 	private music = this.ctx.createGain();
 	private effects = this.ctx.createGain();
 	private score = this.ctx.createGain();
 	private pending = new Map<Sample, Promise<AudioBuffer | undefined>>();
+	private loop?: AudioBufferSourceNode;
 	private opus = !!new Audio().canPlayType('audio/ogg; codecs="opus"');
 	private started = false;
-	private finished = false;
 	private startTime = 0;
 	private unsubscribe: () => void;
 	private cleanup?: ReturnType<typeof setTimeout>;
 
-	constructor() {
+	constructor(private login: boolean) {
 		this.score.connect(this.music);
 		this.music.connect(this.ctx.destination);
 		this.effects.connect(this.ctx.destination);
@@ -95,8 +95,10 @@ class LoginMixer {
 			);
 		});
 		const options = { capture: true, signal: this.stop.signal };
-		for (const name of ["pointerdown", "keydown", "click"])
-			document.addEventListener(name, this.wake, options);
+		if (login) {
+			for (const name of ["pointerdown", "keydown", "click"])
+				document.addEventListener(name, this.wake, options);
+		}
 		window.addEventListener("pageshow", this.wake, options);
 		document.addEventListener(
 			"visibilitychange",
@@ -109,7 +111,7 @@ class LoginMixer {
 		window.addEventListener(
 			"pagehide",
 			(event) => {
-				if (!event.persisted || this.finished) this.dispose();
+				if (!event.persisted) this.dispose();
 			},
 			options,
 		);
@@ -151,6 +153,7 @@ class LoginMixer {
 		if (loopStart !== undefined) {
 			src.loop = true;
 			src.loopStart = loopStart;
+			this.loop = src;
 		}
 		src.start(when);
 		return src;
@@ -160,7 +163,7 @@ class LoginMixer {
 		const ctx = this.ctx;
 		void this.load("ending", true);
 		const prelude = await this.load("intro", true);
-		if (this.finished) return;
+		if (!this.login) return;
 		this.startTime = ctx.currentTime;
 		const introBus = ctx.createGain();
 		introBus.connect(this.score);
@@ -171,7 +174,7 @@ class LoginMixer {
 			this.load("theme", true),
 			this.load("transition", true),
 		]);
-		if (this.finished || !theme) return;
+		if (!this.login || !theme) return;
 		const cue = intro
 			? nextBeat(
 					this.startTime,
@@ -193,8 +196,9 @@ class LoginMixer {
 
 	wake = () => {
 		const opts = get(levels);
-		if (this.finished || document.hidden || opts.muted) return;
+		if (document.hidden || opts.muted) return;
 		if (this.ctx.state !== "running") void this.ctx.resume().catch(() => {});
+		if (!this.login) return;
 		if (!this.started && opts.music) {
 			this.started = true;
 			void this.playScore().catch(() => {});
@@ -212,24 +216,22 @@ class LoginMixer {
 	};
 
 	play(name: Effect) {
-		if (
-			this.finished ||
-			get(levels).muted ||
-			!get(levels).effects ||
-			document.hidden
-		)
-			return;
+		const opts = get(levels);
+		if (opts.muted || !opts.effects || document.hidden) return;
+		if (this.ctx.state !== "running") this.wake();
 		const time = performance.now();
 		void this.load(name).then((buf) => {
 			// Never replay a stale click when a slow download completes.
-			if (buf && !this.finished && performance.now() - time < 500)
+			if (buf && !this.stop.signal.aborted && performance.now() - time < 500)
 				this.start(buf, this.effects, this.ctx.currentTime);
 		});
 	}
 
 	finish() {
-		if (this.finished) return;
-		this.finished = true;
+		if (!this.login) return;
+		this.login = false;
+		for (const name of ["pointerdown", "keydown", "click"])
+			document.removeEventListener(name, this.wake, true);
 		if (this.ctx.state !== "running" || get(levels).muted)
 			return this.dispose();
 		const cue = nextBeat(
@@ -240,13 +242,20 @@ class LoginMixer {
 		fade.setValueAtTime(1, cue);
 		for (let i = 1; i <= 24; i++)
 			fade.linearRampToValueAtTime((1 - i / 24) ** 3, cue + (3 * i) / 24);
+		this.loop?.stop(cue + 3);
+		this.loop = undefined;
 		void this.pending.get("ending")?.then((buf) => {
 			if (buf && !this.stop.signal.aborted && this.ctx.currentTime <= cue)
 				this.start(buf, this.music, cue - endingLead);
 		});
-		// Allow the short ending to ring out over the loading screen and dial.
+		// Let the ending ring out, then release the large decoded score. Keep
+		// the unlocked context and short effects for the watch and its panels.
 		this.cleanup = setTimeout(
-			this.dispose,
+			() => {
+				this.music.disconnect();
+				for (const track of ["intro", "theme", "transition", "ending"] as const)
+					this.pending.delete(track);
+			},
 			Math.ceil(1000 * (cue - this.ctx.currentTime + 8.2)),
 		);
 	}
@@ -254,7 +263,7 @@ class LoginMixer {
 	dispose = () => {
 		if (this.stop.signal.aborted) return;
 		clearTimeout(this.cleanup);
-		this.finished = true;
+		this.login = false;
 		this.stop.abort();
 		this.unsubscribe();
 		this.pending.clear();
@@ -263,16 +272,26 @@ class LoginMixer {
 	};
 }
 
-let active: LoginMixer | undefined;
+let active: StudioMixer | undefined;
 export function beginLoginAudio(): void {
 	active?.dispose();
 	try {
-		active = new LoginMixer();
+		active = new StudioMixer(true);
 	} catch {
 		/* Audio must never block login. */
 	}
 }
 export function sound(cue: Effect): void {
+	// Restored sessions instantiate an effects-only mixer on the first action.
+	if (!active) {
+		const opts = get(levels);
+		if (opts.muted || !opts.effects || document.hidden) return;
+		try {
+			active = new StudioMixer(false);
+		} catch {
+			return;
+		}
+	}
 	active?.play(cue);
 }
 export function finishLoginAudio(): void {

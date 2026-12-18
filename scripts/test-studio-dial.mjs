@@ -219,7 +219,9 @@ async function checkSettingsDrag(page, body) {
 async function checkPreview(page, body) {
 	const split = body.getByRole("button", { name: "分栏", exact: true });
 	await split.click();
-	const editor = body.locator(".cm-content");
+	const editor = body
+		.frameLocator(".editor-host iframe")
+		.locator(".cm-content");
 	await editor.focus();
 	await page.keyboard.insertText("## 算法笔记");
 	await page.keyboard.press("Enter");
@@ -412,6 +414,9 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 	await page.locator(".watch-right .up").click();
 	await expect(rail).toHaveAttribute("data-offset", "0");
 	const sanity = page.locator(".watch-usage");
+	await expect(page.locator(".watch-card > strong")).toHaveText("120");
+	const profile = page.locator(".watch-card .card-art");
+	await expect(profile).toHaveAttribute("data-card", /0036_jsspsi$/);
 	await expect(sanity).toHaveText("325/799");
 	await expect(sanity).toHaveCSS("pointer-events", "none");
 	const samples = [];
@@ -435,7 +440,7 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 		await expect(page).toHaveTitle(consoleTitle);
 		const body = page.locator(".watch-module");
 		await expect(
-			body.locator(".panel,.cm-content,.friend-roster").first(),
+			body.locator(".panel,.editor-host iframe,.friend-roster").first(),
 		).toBeVisible();
 		await page.locator(".dial-head button").click();
 		await expect(body).toHaveClass(/expanded/);
@@ -447,8 +452,28 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			false,
 		);
 		if (view === "friends") {
+			const application = body.locator(".switch-list");
+			await application.click();
+			await body.getByRole("button", { name: "返回友链列表" }).click();
+			await application.click();
+			await page.keyboard.press("Escape");
+			await expect(application).toContainText("友链申请");
+			await expect(body).toHaveClass(/expanded/);
 			await body.getByRole("button", { name: "新建友链" }).click();
 			const form = page.getByRole("dialog", { name: "新建友链" });
+			await form.getByRole("button", { name: "返回", exact: true }).click();
+			await expect(form).toBeHidden();
+			await body.getByRole("button", { name: "新建友链" }).click();
+			await form.getByRole("button", { name: "选择好友名片" }).click();
+			const cards = page.getByRole("dialog", { name: "选择好友名片" });
+			await expect(cards.locator(".choice")).toHaveCount(32);
+			await cards.getByLabel("搜索名片或干员").fill("洛茜");
+			await cards.locator(".choice").click();
+			await cards.getByRole("button", { name: "使用名片" }).click();
+			await expect(form.locator(".friend-sample")).toHaveAttribute(
+				"data-card",
+				/0028_wulfa$/,
+			);
 			if (!(await form.getByLabel("友链申请原文").isVisible()))
 				await form.locator("summary").click();
 			await form
@@ -461,7 +486,7 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await form.getByRole("button", { name: "添加友链", exact: true }).click();
 			await expect(
 				body.locator(".friend-card").filter({ hasText: "算法笔记" }),
-			).toBeVisible();
+			).toHaveAttribute("data-card", /0028_wulfa$/);
 		}
 		if (view === "posts") {
 			await body
@@ -497,6 +522,23 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await checkSettingsDrag(page, body);
 			await body.getByRole("tab", { name: "后台外观" }).click();
 			await expect(body.getByLabel("动画清晰度")).toBeVisible();
+			await body.getByRole("button", { name: "选择个人名片" }).click();
+			const picker = page.getByRole("dialog", { name: "选择个人名片" });
+			await picker.getByRole("button", { name: "干员", exact: true }).click();
+			await expect(picker.locator(".choice")).toHaveCount(19);
+			await picker.getByLabel("搜索名片或干员").fill("庄方宜");
+			await picker.locator(".choice").click();
+			await picker.getByRole("button", { name: "使用名片" }).click();
+			await expect(profile).toHaveAttribute("data-card", /0030_zhuangfy$/);
+			await body
+				.getByLabel("设置好友名片的对象")
+				.selectOption({ label: "算法笔记" });
+			await body.getByRole("button", { name: "选择好友名片" }).click();
+			const friendPicker = page.getByRole("dialog", { name: "选择好友名片" });
+			await friendPicker
+				.getByRole("button", { name: "初始连接", exact: true })
+				.click();
+			await friendPicker.getByRole("button", { name: "使用名片" }).click();
 			await body.getByRole("button", { name: "祀", exact: true }).click();
 			await body.getByRole("button", { name: "从图库选择" }).click();
 			const library = body.locator(".background-library");
@@ -505,6 +547,13 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await body.getByLabel("虚化", { exact: true }).fill("12");
 			await body.getByRole("button", { name: "保存外观" }).click();
 			await expect(page.getByText("已保存后台外观")).toBeVisible();
+			const data = await (
+				await page.request.get(origin + "/api/admin/friends")
+			).json();
+			assert.equal(
+				data.items.find((item) => item.title === "算法笔记").card,
+				"business_card_topic_normal_2",
+			);
 			await expect(
 				page.locator(".watch-screen > .watch-wallpaper img"),
 			).toHaveCSS("filter", /blur\(12px\)/);
@@ -522,6 +571,28 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await page.locator(".dial-head button").focus();
 		}
 		if (view === "status") {
+			const cards = body
+				.locator(".monitor-grid")
+				.first()
+				.locator(".monitor-card");
+			await expect
+				.poll(() =>
+					cards.evaluateAll((items) => {
+						const [a, b, c] = items.map((item) => item.getBoundingClientRect());
+						return (
+							Math.abs(a.y - b.y) < 1 &&
+							c.y > a.bottom &&
+							Math.abs(a.width - b.width) < 1 &&
+							a.height >= 125
+						);
+					}),
+				)
+				.toBe(true);
+			const n = await page.evaluate(() => window.testCues.length);
+			await body.getByRole("button", { name: "刷新", exact: true }).click();
+			await expect
+				.poll(() => page.evaluate(() => window.testCues.length))
+				.toBe(n + 1);
 			samples.length = 0;
 			await expect.poll(() => samples.length).toBeGreaterThanOrEqual(3);
 			const elapsed = samples.at(-1) - samples.at(-3);
@@ -534,8 +605,18 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 		await expect(body).not.toHaveClass(/expanded/);
 		if (view === "editor") {
 			await page.waitForTimeout(650);
-			await expect(body.locator(".cm-content")).toContainText("线段树");
-			const scroll = body.locator(".cm-scroller");
+			const frame = body.frameLocator(".editor-host iframe");
+			await expect(frame.locator(".cm-content")).toContainText("线段树");
+			assert.equal(
+				await page.evaluate(
+					() =>
+						getComputedStyle(document.querySelector(".instrument"))
+							.transform ===
+						getComputedStyle(document.querySelector(".hud-plane")).transform,
+				),
+				true,
+			);
+			const scroll = frame.locator(".cm-scroller");
 			assert.ok(
 				await scroll.evaluate(
 					(el) =>
@@ -583,6 +664,30 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 	await expect(phone.locator(".access a")).toHaveCount(0);
 	await phone.locator("#password").fill(password);
 	await phone.locator("button.primary").click();
+	await expect(phone.locator(".mobile-hub")).toBeVisible();
+	await phone.evaluate(() => {
+		location.hash = "settings";
+	});
+	await phone.getByRole("tab", { name: "后台外观" }).click();
+	await phone.getByRole("button", { name: "选择个人名片" }).click();
+	const mobileCards = phone.locator(".card-picker");
+	await expect(mobileCards.locator(".choice[aria-pressed=true]")).toContainText(
+		"庄方宜",
+	);
+	await expect(
+		mobileCards.locator(".choice[aria-pressed=true]"),
+	).toBeInViewport();
+	assert.ok(
+		await mobileCards
+			.locator(".choice")
+			.evaluateAll((items) =>
+				items.every((item) => item.clientHeight >= item.scrollHeight - 1),
+			),
+	);
+	await mobileCards.getByRole("button", { name: "返回", exact: true }).click();
+	await phone.evaluate(() => {
+		location.hash = "home";
+	});
 	await expect(phone.locator(".mobile-hub")).toBeVisible();
 	await phone.setViewportSize({ width: 844, height: 390 });
 	await expect(phone.locator(".mobile-hub")).toBeVisible();

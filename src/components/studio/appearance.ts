@@ -108,12 +108,15 @@ export function clearDisplay(): void {
 	backdrop.set(defaults);
 }
 
-export async function saveDisplay(display: Display): Promise<void> {
+export async function saveDisplay(
+	display: Display,
+	friendCards: Record<number, string> = {},
+): Promise<void> {
 	const previous = get(savedDisplay);
 	apply(
 		await api<Display>("/appearance", {
 			method: "PUT",
-			body: JSON.stringify(display),
+			body: JSON.stringify({ ...display, friendCards }),
 		}),
 	);
 	if (previous.actor !== display.actor || previous.quality !== display.quality)

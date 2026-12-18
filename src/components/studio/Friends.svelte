@@ -1,5 +1,6 @@
 <script lang="ts">
 import {
+	ArrowLeft,
 	ArrowDownNarrowWide,
 	ArrowUpNarrowWide,
 	ArrowUpRight,
@@ -14,8 +15,10 @@ import {
 	Trash2,
 } from "lucide-svelte";
 import { onMount } from "svelte";
+import { savedDisplay } from "./appearance";
 import { api, toast } from "./client";
 import FriendDialog from "./FriendDialog.svelte";
+import { friendCard } from "./namecards";
 import RemoveDialog from "./RemoveDialog.svelte";
 import { type Comment, errorMessage, type Friend } from "./social";
 import { blogUrl } from "./urls";
@@ -95,6 +98,15 @@ async function load() {
 onMount(() => {
 	void load();
 	if (!mobile) void requests();
+	const back = (event: KeyboardEvent) => {
+		if (reviewing && event.key === "Escape" && !event.defaultPrevented &&
+			!event.isComposing && !document.querySelector("dialog[open]")) {
+			event.preventDefault();
+			reviewing = false;
+		}
+	};
+	window.addEventListener("keydown", back, true);
+	return () => window.removeEventListener("keydown", back, true);
 });
 
 function saved() {
@@ -198,6 +210,9 @@ async function change(friend: Friend, action: "toggle" | "delete") {
 {:else}
 <section class="friend-roster" aria-label="友链管理">
 	<header>
+		{#if reviewing}
+			<button type="button" class="roster-back" data-sound="popup-close" onclick={()=>reviewing=false}><ArrowLeft size={18}/>返回友链列表</button>
+		{/if}
 		<h2><i aria-hidden="true"></i>{reviewing ? "友链申请" : "友链列表"}</h2>
 		<span class="roster-count" aria-live="polite">
 			{#if reviewing}{total}
@@ -220,7 +235,8 @@ async function change(friend: Friend, action: "toggle" | "delete") {
 		{:else if reviewing}
 			{#each applications as comment (comment.id)}
 				{#if comment.friend}
-					<article class="friend-card friend-banner application" data-theme={comment.id%4}>
+					{@const card = friendCard(comment.id, "", $savedDisplay.friendCard)}
+					<article class="friend-card application" style:--theme={card.color} style:--banner={'url("'+card.banner+'")'}>
 						<div class="friend-avatar" aria-hidden="true">{Array.from(comment.friend.title)[0]}</div>
 						<div class="friend-meta">
 							<h3>{comment.friend.title}</h3>
@@ -237,7 +253,8 @@ async function change(friend: Friend, action: "toggle" | "delete") {
 			{/each}
 		{:else}
 			{#each ordered as item (item.id)}
-				<article class="friend-card friend-banner" data-theme={item.id%4} class:unlisted={!item.enabled}>
+				{@const card = friendCard(item.id, item.card, $savedDisplay.friendCard)}
+				<article class="friend-card" data-card={card.id} style:--theme={card.color} style:--banner={'url("'+card.banner+'")'} class:unlisted={!item.enabled}>
 					<div class="friend-avatar" aria-hidden="true">
 						{Array.from(item.title)[0]}
 						{#key item.imgurl}

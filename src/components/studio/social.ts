@@ -1,6 +1,6 @@
 import type { FriendLink } from "@/types/friendsConfig";
 
-export type Friend = FriendLink & { id: number };
+export type Friend = FriendLink & { id: number; card: string };
 export type Candidate = Omit<FriendLink, "enabled" | "weight">;
 
 export const statuses = {

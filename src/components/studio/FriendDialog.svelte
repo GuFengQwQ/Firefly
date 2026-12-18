@@ -1,7 +1,10 @@
 <script lang="ts">
-import { ClipboardPaste, X } from "lucide-svelte";
+import { ArrowLeft, ClipboardPaste, Images } from "lucide-svelte";
 import { tick } from "svelte";
+import { savedDisplay } from "./appearance";
+import CardPicker from "./CardPicker.svelte";
 import { api, toast } from "./client";
+import { friendCard } from "./namecards";
 import {
 	type Candidate,
 	type Comment,
@@ -31,6 +34,10 @@ let source = $state("");
 let error = $state("");
 let parseError = $state("");
 let busy = $state(false);
+let picking = $state(false);
+let card = $state("");
+const fallback = $derived(friendCard(editing ?? commentId ?? 0, "", $savedDisplay.friendCard));
+const preview = $derived(friendCard(editing ?? commentId ?? 0, card, $savedDisplay.friendCard));
 
 function fill(friend?: Candidate | null) {
 	title = friend?.title ?? "";
@@ -42,6 +49,8 @@ function fill(friend?: Candidate | null) {
 
 export async function open(friend?: Friend, comment?: Comment) {
 	editing = friend?.id;
+	card = friend?.card ?? "";
+	picking = false;
 	commentId = comment?.id;
 	original = comment?.body ?? "";
 	savedAvatar = friend?.imgurl ?? "";
@@ -102,6 +111,7 @@ async function save(event: SubmitEvent) {
 				weight,
 				enabled,
 				commentId,
+				card,
 			}),
 		});
 		dialog.close();
@@ -122,12 +132,12 @@ async function save(event: SubmitEvent) {
 <dialog class={mobile ? "social-dialog" : "friend-editor"} bind:this={dialog} aria-labelledby="friend-heading" oncancel={(e) => { if (busy) e.preventDefault(); }}>
 	<form class:stack={mobile} onsubmit={save}>
 		<div class="toolbar friend-editor-title">
+			<button type="button" class="editor-back" data-sound="popup-close" onclick={() => dialog.close()} disabled={busy}><ArrowLeft size={18}/>返回</button>
 			<h2 id="friend-heading">{editing ? "编辑友链" : commentId ? "从评论添加友链" : "新建友链"}</h2>
-			<button type="button" class="btn" aria-label="关闭" onclick={() => dialog.close()} disabled={busy}><X size={18} /></button>
 		</div>
 		<div class="friend-editor-scroll" bind:this={content}>
 		{#if !mobile}
-			<div class="friend-sample friend-banner" role="group" aria-label="名片预览" data-theme={(editing ?? commentId ?? 0) % 4} class:unlisted={!enabled}>
+			<div class="friend-sample" role="group" aria-label="名片预览" data-card={preview.id} style:--theme={preview.color} style:--banner={'url("'+preview.banner+'")'} class:unlisted={!enabled}>
 				<span aria-hidden="true">
 					{Array.from(title.trim())[0] || "+"}
 					{#if savedAvatar && imgurl === savedAvatar}
@@ -144,6 +154,9 @@ async function save(event: SubmitEvent) {
 			</div>
 		{/if}
 		<div class="friend-fields">
+		<button type="button" class="friend-pick" disabled={busy} data-sound="popup-open" onclick={()=>picking=true} aria-label="选择好友名片">
+			<Images size={17}/>好友名片<span>{card ? preview.name : "跟随默认"}</span>更换
+		</button>
 		{#if commentId}
 			<div class="friend-source">
 				<small class="muted">来自评论 #{commentId}，添加友链不会改变评论的公开状态。</small>
@@ -177,9 +190,17 @@ async function save(event: SubmitEvent) {
 		</div>
 	</form>
 </dialog>
+{#if picking}
+	<CardPicker title="选择好友名片" value={card} reset="" fallback={fallback.id} banner
+		onselectcard={id=>card=id} onclose={()=>picking=false}/>
+{/if}
 
 <style>
 	:global(html[data-device="mobile"]) :is(.friend-fields,.friend-editor-scroll) {display:contents}
+	:global(html[data-device="mobile"]) .friend-editor-title {position:sticky;top:-20px;margin-top:-20px;padding-top:20px;padding-bottom:8px;z-index:1;justify-content:flex-start;background:var(--bg)}
+	.editor-back,.friend-pick {display:flex;align-items:center;justify-content:center;gap:.55em;min-height:44px}
+	.friend-pick {grid-column:1/-1;background:var(--soft);padding:.6em 1em;border-radius:var(--radius);font-weight:600}
+	.friend-pick span {margin-left:auto;color:var(--muted);font-weight:400}
 	details {
 		background: var(--soft);
 		padding: 12px 16px;

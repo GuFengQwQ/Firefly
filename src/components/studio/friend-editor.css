@@ -1,11 +1,4 @@
 /* This is shared by the roster and the "add from comment" action. */
-.friend-banner {
-	--banner:url("../../assets/studio-friends/business_card_topic_chr_0036_jsspsi.webp");
-	--theme:#96dca9;
-}
-.friend-banner[data-theme="1"] {--banner:url("../../assets/studio-friends/business_card_topic_normal_3.webp");--theme:#67bad5}
-.friend-banner[data-theme="2"] {--banner:url("../../assets/studio-friends/business_card_topic_bp_1_2.webp");--theme:#e09f85}
-.friend-banner[data-theme="3"] {--banner:url("../../assets/studio-friends/business_card_topic_bp_1_3.webp");--theme:#7cd8b2}
 .friend-editor {
 	--accent:#ffe64b;
 	--ink:#272729;
@@ -35,7 +28,7 @@
 .friend-editor .friend-editor-title {
 	display:flex;
 	align-items:center;
-	justify-content:space-between;
+	justify-content:flex-start;
 	background:#2c2c2d;
 	padding-right:1em;
 	color:white;
@@ -46,22 +39,9 @@
 	font-weight:600;
 	letter-spacing:.05em;
 }
-.friend-editor h2::before {
-	content:"";display:block;height:3em;width:3.8em;
-	background:var(--accent);
-}
-.friend-editor h2::after {
-	content:"";position:absolute;width:1.65em;height:1.65em;left:1.08em;
-	background:url("../../assets/studio-friends/icon_friend_add_friend.webp") center/contain no-repeat;
-	filter:brightness(.15);
-}
-.friend-editor .friend-editor-title .btn {
-	background:none;color:#fff;box-shadow:none;clip-path:none;
-	border:1px solid #fff9;border-radius:50%;
-	width:2.15em;height:2.15em;
-	font-size:1em;
-	padding:0;
-}
+.friend-editor .editor-back {height:3.6em;background:var(--accent);color:var(--ink);padding:0 1.3em;margin-right:.75em;font-weight:600}
+.friend-editor .friend-fields .friend-pick {background:#d7d7d6}
+.friend-editor :is(.editor-back,.friend-pick):enabled:hover {background:#fff7bc}
 .friend-editor .friend-sample {
 	position:relative;display:flex;gap:1.2em;align-items:center;
 	margin:1.25em 1.6em 0;
