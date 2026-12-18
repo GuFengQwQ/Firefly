@@ -1,0 +1,30 @@
+name: firefly
+services:
+  blog:
+    image: ${FIREFLY_IMAGE:?Set FIREFLY_IMAGE to the locally loaded image tag}
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports:
+      - "127.0.0.1:4321:4321"
+    environment:
+      FIREFLY_ORIGIN: https://blog.gufengqwq.top
+      FIREFLY_PASSWORD: ${FIREFLY_PASSWORD:?Set FIREFLY_PASSWORD in .env}
+      FIREFLY_PROXY: "1"
+    volumes:
+      - type: bind
+        source: /var/lib/firefly
+        target: /data
+        bind:
+          create_host_path: false
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${FIREFLY_MEMORY:-1g}
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"

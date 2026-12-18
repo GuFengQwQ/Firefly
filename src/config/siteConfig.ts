@@ -42,16 +42,24 @@ const pages = resolvePageToggles({
 
 export const siteConfig: SiteConfig = {
 	// 站点标题
-	title: "笨比小枫的小站",
+	get title() {
+		return globalThis.__firefly?.settings().title || "笨比小枫的小站";
+	},
 
 	// 站点副标题
-	subtitle: "GuFengQwQ",
+	get subtitle() {
+		return globalThis.__firefly?.settings().subtitle || "GuFengQwQ";
+	},
 
 	// 站点 URL
 	site_url: "https://blog.GuFengQwQ.top",
 
 	// 站点描述
-	description: "一个沉迷算法竞赛的博客",
+	get description() {
+		return (
+			globalThis.__firefly?.settings().description || "一个沉迷算法竞赛的博客"
+		);
+	},
 
 	// 站点关键词
 	keywords: [
@@ -124,7 +132,9 @@ export const siteConfig: SiteConfig = {
 			alt: "Logo",
 		},
 		// 导航栏标题
-		title: "GuFengQwQ",
+		get title() {
+			return globalThis.__firefly?.settings().subtitle || "GuFengQwQ";
+		},
 		// 全宽导航栏，导航栏是否占满屏幕宽度
 		widthFull: false,
 		// 导航菜单对齐方式，left：左对齐，center：居中
@@ -252,7 +262,7 @@ export const siteConfig: SiteConfig = {
 		// 是否显示随机文章推荐
 		randomPosts: false,
 		// OpenGraph图片功能，注意开启后要渲染很长时间，不建议本地调试的时候开启
-		generateOgImages: true,
+		generateOgImages: import.meta.env?.FIREFLY_DYNAMIC !== "1",
 		// 沉浸阅读配置：电脑端文章详情页右下角按钮，进入后只留文章卡片+左侧目录
 		immersiveReading: {
 			// 总开关：false 则不显示按钮

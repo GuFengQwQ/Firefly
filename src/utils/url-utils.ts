@@ -77,6 +77,13 @@ export function getSearchUrl(query: string): string {
 // 自我 canonical。分页（/2/）、文章页等无查询串的路径保持原样。
 export function getCanonicalUrl(urlObj: URL): string {
 	const pathname = urlObj.pathname;
+	// The Node adapter may see a loopback host behind Caddy. Public permalinks
+	// should always use the configured site origin and omit tracking queries.
+	if (import.meta.env.FIREFLY_DYNAMIC === "1") {
+		const canonical = new URL(import.meta.env.SITE);
+		canonical.pathname = pathname;
+		return canonical.href;
+	}
 	if (pathname === "/archive/" || pathname === "/search/") {
 		return new URL(pathname, urlObj.origin).toString();
 	}

@@ -180,7 +180,16 @@ function findMetaByBaseName(metas, target) {
 	return null;
 }
 
-function readPostMeta(contentPath) {
+function readPostMeta(contentPath, context) {
+	// Studio provides a per-render snapshot. Never resolve database links to
+	// deleted or unpublished Markdown left in the original checkout.
+	if (context.posts instanceof Map) {
+		const post = context.posts.get(contentPath);
+		return post
+			? { filePath: path.join(POSTS_DIR, `${post.slug}.md`), data: post }
+			: null;
+	}
+
 	const metas = collectPostMetas();
 
 	// 1. frontmatter slug —— 它就是 Astro 的 entry.id，优先级最高
@@ -273,7 +282,7 @@ function createCoverNode(meta, resolvedPath, context) {
 		return createRemoteCoverImg(image);
 	}
 
-	if (!context.currentDir) {
+	if (context.posts instanceof Map || !context.currentDir) {
 		return null;
 	}
 
@@ -368,7 +377,7 @@ function createText(value) {
 }
 
 function createWikiLinkCard(parsed, context) {
-	const meta = readPostMeta(parsed.contentPath);
+	const meta = readPostMeta(parsed.contentPath, context);
 	if (!meta) {
 		return null;
 	}
@@ -451,13 +460,15 @@ function createWikiLinkCard(parsed, context) {
 	);
 }
 
-function createWikiLink(value) {
+function createWikiLink(value, context) {
 	const parsed = parseWikiLinkValue(value);
 	if (!parsed) {
 		return null;
 	}
 
-	const meta = parsed.contentPath ? readPostMeta(parsed.contentPath) : null;
+	const meta = parsed.contentPath
+		? readPostMeta(parsed.contentPath, context)
+		: null;
 	const title =
 		typeof meta?.data.title === "string" && meta.data.title
 			? meta.data.title
@@ -486,7 +497,7 @@ function createWikiLink(value) {
 	};
 }
 
-function replaceWikiLinks(value) {
+function replaceWikiLinks(value, context) {
 	const children = [];
 	let cursor = 0;
 	let changed = false;
@@ -496,7 +507,7 @@ function replaceWikiLinks(value) {
 			continue;
 		}
 
-		const link = createWikiLink(match[1]);
+		const link = createWikiLink(match[1], context);
 		if (!link) {
 			continue;
 		}
@@ -559,7 +570,7 @@ function transformNode(node, context) {
 		}
 
 		if (child.type === "text") {
-			const replacement = replaceWikiLinks(child.value);
+			const replacement = replaceWikiLinks(child.value, context);
 			if (replacement) {
 				node.children.splice(index, 1, ...replacement);
 				index += replacement.length - 1;
@@ -594,6 +605,7 @@ function transformNode(node, context) {
 export function remarkWikiLink() {
 	return (tree, file) => {
 		const context = {
+			posts: file?.data?.astro?.frontmatter?.studioPosts,
 			currentDir: file?.path ? path.dirname(file.path) : null,
 		};
 		transformNode(tree, context);

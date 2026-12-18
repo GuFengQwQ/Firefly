@@ -50,3 +50,8 @@ package/
 .claude
 .mimocode
 .workbuddy
+
+# Local studio database, uploads and secrets
+.firefly*/
+.env.*
+!.env.example

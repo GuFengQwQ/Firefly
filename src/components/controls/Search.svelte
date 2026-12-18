@@ -6,12 +6,17 @@ import { onMount } from "svelte";
 import Icon from "@/components/common/Icon.svelte";
 import type { SearchResult } from "@/global";
 import { FLOATING_PANEL_CLOSE_EVENT } from "@/utils/floating-panel-utils";
+import { searchPublishedPosts } from "@/utils/search";
 import { url as formatUrl, getSearchUrl } from "@/utils/url-utils";
 
 // --- State ---
+const dynamic = import.meta.env.FIREFLY_DYNAMIC === "1";
 let keywordDesktop = "";
 let keywordMobile = "";
 let result: SearchResult[] = [];
+let total = 0;
+let failed = false;
+let request: AbortController | undefined;
 let isSearching = false;
 let initialized = false;
 let debounceTimer: NodeJS.Timeout;
@@ -81,6 +86,7 @@ const closeSearchPanel = (): void => {
 
 const cancelPendingSearch = (): void => {
 	clearTimeout(debounceTimer);
+	request?.abort();
 	searchRequestId += 1;
 	isSearching = false;
 };
@@ -91,25 +97,43 @@ const handleResultClick = (event: Event, url: string): void => {
 	navigateToPage(url);
 };
 
+const handleEnter = (event: KeyboardEvent, keyword: string) => {
+	if (event.key === "Enter" && !event.isComposing && keyword.trim()) {
+		handleResultClick(event, getSearchUrl(keyword.trim()));
+	}
+};
+
 // --- Core Search Logic ---
 const search = async (keyword: string, isDesktop: boolean): Promise<void> => {
-	if (!keyword) {
+	failed = false;
+	if (!keyword.trim()) {
 		cancelPendingSearch();
-		setPanelVisibility(false, isDesktop);
+		if (isDesktop) {
+			document
+				.getElementById("search-panel")
+				?.classList.add("float-panel-closed");
+		}
 		result = [];
 		return;
 	}
 	if (!initialized) return;
 
 	clearTimeout(debounceTimer);
+	request?.abort();
 	const requestId = ++searchRequestId;
 	isSearching = true;
 
 	debounceTimer = setTimeout(async () => {
 		try {
 			let searchResults: SearchResult[] = [];
+			let count: number | undefined;
 
-			if (import.meta.env.PROD && window.pagefind) {
+			if (dynamic) {
+				request = new AbortController();
+				const page = await searchPublishedPosts(keyword, request.signal);
+				searchResults = page.results;
+				count = page.total;
+			} else if (import.meta.env.PROD && window.pagefind) {
 				const response = await window.pagefind.search(keyword);
 				searchResults = await Promise.all(
 					response.results.map((item) => item.data()),
@@ -121,13 +145,15 @@ const search = async (keyword: string, isDesktop: boolean): Promise<void> => {
 			if (requestId !== searchRequestId) return;
 
 			result = searchResults;
+			total = count ?? result.length;
 			setPanelVisibility(true, isDesktop);
 		} catch (error) {
 			if (requestId !== searchRequestId) return;
 
 			console.error("Search error:", error);
 			result = [];
-			setPanelVisibility(false, isDesktop);
+			failed = dynamic;
+			setPanelVisibility(dynamic, isDesktop);
 		} finally {
 			if (requestId === searchRequestId) {
 				isSearching = false;
@@ -144,8 +170,7 @@ onMount(() => {
 		if (keywordMobile) search(keywordMobile, false);
 	};
 
-	if (import.meta.env.DEV) {
-		console.log("Pagefind mock enabled in development mode.");
+	if (dynamic || import.meta.env.DEV) {
 		initializePagefind();
 	} else {
 		if (window.pagefind) {
@@ -191,6 +216,8 @@ $: if (initialized && (keywordMobile || keywordMobile === "")) {
           class="absolute text-[1.25rem] pointer-events-none ml-3 transition my-auto text-black/30 dark:text-white/30"></Icon>
     <input id="search-input-desktop" placeholder="{i18n(I18nKey.search)}" bind:value={keywordDesktop}
            aria-controls="search-panel" data-floating-panel-no-expanded
+           maxlength={dynamic ? 120 : undefined}
+           on:keydown={(event) => handleEnter(event, keywordDesktop)}
            on:focus={handleDesktopFocus}
            class="transition-all pl-10 text-sm bg-transparent outline-0
          h-full w-40 active:w-60 focus:w-60 text-black/50 dark:text-white/50"
@@ -216,6 +243,8 @@ top-20 left-4 md:left-[unset] right-4 shadow-2xl rounded-2xl p-2"
         <Icon icon="material-symbols:search"
               class="absolute text-[1.25rem] pointer-events-none ml-3 transition my-auto text-black/30 dark:text-white/30"></Icon>
         <input placeholder={i18n(I18nKey.search)} bind:value={keywordMobile}
+               maxlength={dynamic ? 120 : undefined}
+               on:keydown={(event) => handleEnter(event, keywordMobile)}
                on:focus={requestPagefind}
                class="pl-10 absolute inset-0 text-sm bg-transparent outline-0
                focus:w-60 text-black/50 dark:text-white/50"
@@ -227,6 +256,8 @@ top-20 left-4 md:left-[unset] right-4 shadow-2xl rounded-2xl p-2"
         <div class="transition first-of-type:mt-2 lg:first-of-type:mt-0 block rounded-xl text-lg px-3 py-2 text-50">
             {i18n(I18nKey.searchLoading)}
         </div>
+    {:else if failed}
+        <div role="status" class="text-50 px-3 py-2">搜索暂时不可用，请稍后重试。</div>
     {:else if result.length > 0}
         {#each result.slice(0, 5) as item}
             <a href={item.url}
@@ -258,21 +289,21 @@ top-20 left-4 md:left-[unset] right-4 shadow-2xl rounded-2xl p-2"
                 {/if}
             </a>
         {/each}
-        {#if result.length > 5}
+        {#if total > 5}
             <a href={getSearchUrl(keywordDesktop || keywordMobile)}
                on:click={(e) => handleResultClick(e, getSearchUrl(keywordDesktop || keywordMobile))}
                class="transition first-of-type:mt-2 lg:first-of-type:mt-0 group block rounded-xl text-lg px-3 py-2 hover:bg-(--btn-plain-bg-hover) active:bg-(--btn-plain-bg-active) text-(--primary) font-bold text-center">
                 <span class="inline-flex items-center">
-                    {i18n(I18nKey.searchViewMore).replace('{count}', (result.length - 5).toString())}
+                    {i18n(I18nKey.searchViewMore).replace('{count}', (total - 5).toString())}
                     <Icon icon="fa7-solid:arrow-right" class="transition text-[0.75rem] ml-1"></Icon>
                 </span>
             </a>
         {/if}
-    {:else if result.length === 0}
+    {:else if keywordDesktop || keywordMobile}
         <div class="transition first-of-type:mt-2 lg:first-of-type:mt-0 block rounded-xl text-lg px-3 py-2 text-50">
             {i18n(I18nKey.searchNoResults)}
         </div>
-    {:else if keywordDesktop || keywordMobile}
+    {:else}
         <div class="transition first-of-type:mt-2 lg:first-of-type:mt-0 block rounded-xl text-lg px-3 py-2 text-50">
             {i18n(I18nKey.searchTypeSomething)}
         </div>

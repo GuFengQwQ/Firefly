@@ -12,7 +12,9 @@ export const profileConfig: ProfileConfig = {
 	name: "笨比小枫",
 
 	// 个人签名
-	bio: "希望大家都可以天天开心",
+	get bio() {
+		return globalThis.__firefly?.settings().bio ?? "希望大家都可以天天开心";
+	},
 
 	// 链接配置
 	// 已经预装的图标集：fa7-brands，fa7-regular，fa7-solid，material-symbols，simple-icons

@@ -7,6 +7,7 @@ import { removeFileExtension } from "@/utils/url-utils";
 import Artalk from "./Artalk.astro";
 import Disqus from "./Disqus.astro";
 import Giscus from "./Giscus.astro";
+import LocalComments from "./LocalComments.svelte";
 import Twikoo from "./Twikoo.astro";
 import Waline from "./Waline.astro";
 
@@ -32,7 +33,10 @@ const url = `${Astro.site?.href}${path}`;
 const postTitle = post && "title" in post.data ? post.data.title : undefined;
 
 // 强制commentService类型为string，避免类型不兼容警告
-let commentService: string = commentConfig?.type || "none";
+const commentService: string =
+	import.meta.env.FIREFLY_DYNAMIC === "1"
+		? "local"
+		: commentConfig?.type || "none";
 ---
 
 {
@@ -58,6 +62,7 @@ let commentService: string = commentConfig?.type || "none";
       </div>
       <!-- 评论内容区域 -->
       <div class="relative z-10 pl-2 pr-2">
+        {commentService === "local" && <LocalComments path={path} client:load />}
         {commentService === "twikoo" && <Twikoo path={path} />}
         {commentService === "waline" && <Waline path={path} />}
         {commentService === "giscus" && <Giscus />}

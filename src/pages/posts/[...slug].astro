@@ -15,6 +15,7 @@ import {
 	getSortedPosts,
 } from "@utils/content-utils";
 import {
+	getCanonicalUrl,
 	getCategoryUrl,
 	getFileDirFromPath,
 	getPostUrlBySlug,
@@ -64,10 +65,12 @@ export async function getStaticPaths() {
 	});
 }
 
-const { entry } = Astro.props;
-const { Content, headings } = await render(entry);
-
-const { remarkPluginFrontmatter } = await render(entry);
+const live = import.meta.env.FIREFLY_DYNAMIC === "1";
+const entry = live
+	? (await getSortedPosts()).find((post) => post.id === Astro.params.slug)
+	: Astro.props.entry;
+if (!entry || (live && !entry.rendered)) return Astro.rewrite("/404/");
+const { Content, headings, remarkPluginFrontmatter } = await render(entry);
 
 const bannerPostMeta = {
 	title: entry.data.title,
@@ -137,6 +140,7 @@ const publisher = buildPublisherEntity({
 	logo: await getSiteLogo(),
 });
 
+const articleUrl = getCanonicalUrl(Astro.url);
 const breadcrumbItems = [
 	{
 		name: i18n(I18nKey.home),
@@ -151,7 +155,7 @@ if (entry.data.category) {
 			siteConfig.site_url,
 	});
 }
-breadcrumbItems.push({ name: entry.data.title, url: Astro.url.toString() });
+breadcrumbItems.push({ name: entry.data.title, url: articleUrl });
 
 const breadcrumbList = buildBreadcrumbList(breadcrumbItems);
 
@@ -184,8 +188,8 @@ const jsonLd = {
 			...(entry.data.updated
 				? { dateModified: entry.data.updated.toISOString() }
 				: {}),
-			mainEntityOfPage: { "@type": "WebPage", "@id": Astro.url.toString() },
-			url: Astro.url.toString(),
+			mainEntityOfPage: { "@type": "WebPage", "@id": articleUrl },
+			url: articleUrl,
 			inLanguage: entry.data.lang
 				? entry.data.lang.replace("_", "-")
 				: siteConfig.lang.replace("_", "-"),
@@ -239,7 +243,7 @@ const seriesData = await getSeriesPosts(entry);
     is:inline
     slot="head"
     type="application/ld+json"
-    set:html={JSON.stringify(jsonLd)}
+    set:html={JSON.stringify(jsonLd).replace(/</g, "\\u003c")}
   />
   <div
     class="post-shell flex w-full rounded-(--radius-large) overflow-hidden relative mb-4"
@@ -427,7 +431,7 @@ const seriesData = await getSeriesPosts(entry);
                             pubDate={formatDateToYYYYMMDD(entry.data.published)}
                             coverImage={posterCoverUrl}
                             coverImageSelector={posterCoverSelector}
-                            url={Astro.url.href}
+                            url={articleUrl}
                             siteTitle={siteConfig.title}
                             avatar={posterAvatarUrl}
                             avatarSelector={posterAvatarSelector}
@@ -517,7 +521,7 @@ const seriesData = await getSeriesPosts(entry);
                             pubDate={formatDateToYYYYMMDD(entry.data.published)}
                             coverImage={posterCoverUrl}
                             coverImageSelector={posterCoverSelector}
-                            url={Astro.url.href}
+                            url={articleUrl}
                             siteTitle={siteConfig.title}
                             avatar={posterAvatarUrl}
                             avatarSelector={posterAvatarSelector}

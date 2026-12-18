@@ -5,6 +5,7 @@ import { profileConfig } from "@/config/profileConfig";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import { formatDateToYYYYMMDD } from "@/utils/date-utils";
+import { getCanonicalUrl } from "@/utils/url-utils";
 
 interface Props {
 	title: string;
@@ -22,7 +23,7 @@ const { title, pubDate, author, sourceLink, licenseName, licenseUrl } =
 const className = Astro.props.class;
 const profileConf = profileConfig;
 const licenseConf = licenseConfig;
-const postUrl = sourceLink || decodeURIComponent(Astro.url.toString());
+const postUrl = sourceLink || decodeURIComponent(getCanonicalUrl(Astro.url));
 
 // 根据许可证名称匹配对应图标
 function getLicenseIcon(name: string): string {

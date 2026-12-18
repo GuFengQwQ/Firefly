@@ -29,13 +29,14 @@ if (!friendsPost) {
 const { Content } = await render(friendsPost);
 
 // 检查评论系统是否启用
+const dynamic = import.meta.env.FIREFLY_DYNAMIC === "1";
 const isCommentEnabled =
-	commentConfig?.type &&
-	commentConfig.type !== "none" &&
+	(dynamic || (commentConfig?.type && commentConfig.type !== "none")) &&
 	friendsPageConfig.showComment !== false;
 
-// 使用配置文件中的友链数据，按权重排序
-const items = getEnabledFriends();
+const items = dynamic
+	? (globalThis.__firefly?.friends() ?? [])
+	: getEnabledFriends();
 const allTags = [...new Set(items.flatMap((item) => item.tags || []))].sort();
 
 // 页面标题和描述
@@ -128,11 +129,13 @@ const description =
 
               {/* 头像 */}
               <div class="relative w-16 h-16 shrink-0 rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-800 border border-black/5 dark:border-white/5 group-hover:scale-105 transition-transform duration-300">
-                <img
+                {item.imgurl ? <img
                   src={item.imgurl}
                   alt={item.title}
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
                   class="w-full h-full object-cover"
-                />
+                /> : <span class="grid h-full place-items-center text-2xl font-bold text-(--content-meta)" aria-hidden="true">{Array.from(item.title)[0]}</span>}
               </div>
 
               {/* 内容 */}

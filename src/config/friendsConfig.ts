@@ -52,7 +52,8 @@ export const friendsConfig: FriendLink[] = [
 	},
 	{
 		title: "y11han's icu",
-		imgurl: "https://pub-48617792005b4ba3acf721d0626eae2f.r2.dev/shiro/backgrounds/bg-1.png",
+		imgurl:
+			"https://pub-48617792005b4ba3acf721d0626eae2f.r2.dev/shiro/backgrounds/bg-1.png",
 		desc: "分享病情的地方",
 		siteurl: "https://blog.y11han.top/",
 		tags: [],

@@ -17,5 +17,5 @@ export async function GET(): Promise<Response> {
 		// 日历按纯日期排序，忽略置顶
 		.sort((a, b) => b.published - a.published);
 
-	return new Response(JSON.stringify(allPostsData));
+	return Response.json(allPostsData);
 }

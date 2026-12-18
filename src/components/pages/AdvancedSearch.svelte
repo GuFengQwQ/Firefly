@@ -4,6 +4,7 @@ import { i18n } from "@i18n/translation";
 import { onMount } from "svelte";
 import Icon from "@/components/common/Icon.svelte";
 import type { SearchResult } from "@/global";
+import { searchPublishedPosts } from "@/utils/search";
 import { url as formatUrl } from "@/utils/url-utils";
 
 // --- Props ---
@@ -11,10 +12,14 @@ export let title = i18n(I18nKey.search);
 export let description = "";
 
 // --- State ---
+const dynamic = import.meta.env.FIREFLY_DYNAMIC === "1";
 let keyword = "";
 let results: SearchResult[] = [];
 let isSearching = false;
 let initialized = false;
+let total = 0;
+let failed = false;
+let request: AbortController | undefined;
 
 // 在客户端获取 URL 参数
 const getInitialKeyword = (): string => {
@@ -40,20 +45,35 @@ const fakeResult: SearchResult[] = [
 ];
 
 // --- Core Search Logic ---
-const search = async () => {
+const search = async (more = false) => {
+	request?.abort();
+	failed = false;
 	if (!initialized || !keyword.trim()) {
 		results = [];
+		isSearching = false;
 		return;
 	}
+	const controller = new AbortController();
+	request = controller;
 	isSearching = true;
+	if (!more) results = [];
 
 	try {
-		if (import.meta.env.PROD && window.pagefind) {
+		if (dynamic) {
+			const page = await searchPublishedPosts(
+				keyword,
+				controller.signal,
+				more ? results.length : 0,
+			);
+			if (controller.signal.aborted) return;
+			total = page.total;
+			results = more ? [...results, ...page.results] : page.results;
+		} else if (import.meta.env.PROD && window.pagefind) {
 			const response = await window.pagefind.search(keyword);
 			const rawResults = await Promise.all(
 				response.results.map((item) => item.data()),
 			);
-			results = rawResults;
+			if (!controller.signal.aborted) results = rawResults;
 		} else if (import.meta.env.DEV) {
 			// 开发模式下的模拟结果
 			results = fakeResult.filter(
@@ -63,10 +83,11 @@ const search = async () => {
 			);
 		}
 	} catch (error) {
+		if (controller.signal.aborted) return;
 		console.error("Search error:", error);
-		results = [];
+		failed = dynamic;
 	} finally {
-		isSearching = false;
+		if (!controller.signal.aborted) isSearching = false;
 	}
 };
 
@@ -78,7 +99,7 @@ onMount(() => {
 		// 从 URL 获取初始关键词
 		const initialKeyword = getInitialKeyword();
 		if (initialKeyword) {
-			keyword = initialKeyword;
+			keyword = dynamic ? initialKeyword.slice(0, 120) : initialKeyword;
 		}
 
 		// 如果有关键词，自动执行搜索
@@ -88,7 +109,7 @@ onMount(() => {
 	};
 
 	// 开发环境直接初始化
-	if (import.meta.env.DEV) {
+	if (dynamic || import.meta.env.DEV) {
 		initialize();
 	} else {
 		// 生产环境等待 Pagefind 加载
@@ -101,11 +122,21 @@ onMount(() => {
 			});
 		}
 	}
+
+	return () => {
+		clearTimeout(debounceTimer);
+		request?.abort();
+		document.removeEventListener("pagefindready", initialize);
+	};
 });
 
 let debounceTimer: NodeJS.Timeout;
 const handleInput = () => {
 	clearTimeout(debounceTimer);
+	request?.abort();
+	results = [];
+	failed = false;
+	isSearching = true;
 	debounceTimer = setTimeout(() => {
 		search();
 	}, 300);
@@ -140,6 +171,7 @@ const handleInput = () => {
                 type="text"
                 class="block w-full p-4 pl-10 text-sm bg-transparent border border-black/10 dark:border-white/10 rounded-lg focus:ring-2 focus:ring-(--primary) focus:border-(--primary) hover:border-black/20 dark:hover:border-white/20 text-75 placeholder:opacity-50 transition-colors outline-hidden"
                 placeholder={i18n(I18nKey.search)}
+                maxlength={dynamic ? 120 : undefined}
                 bind:value={keyword}
                 on:input={handleInput}
             >
@@ -150,7 +182,7 @@ const handleInput = () => {
 <div class="grid grid-cols-1 gap-4">
     <!-- Results Area -->
     <div>
-        {#if isSearching}
+        {#if isSearching && !results.length}
             <div class="flex justify-center py-10">
                 <Icon icon="svg-spinners:ring-resize" class="text-4xl text-(--primary)" />
             </div>
@@ -169,6 +201,16 @@ const handleInput = () => {
                     </div>
                 {/each}
             </div>
+            {#if dynamic && results.length < total}
+                <button class="btn-plain w-full rounded-xl mt-4 py-3 font-bold"
+                        disabled={isSearching} on:click={() => search(true)}>
+                    {isSearching ? i18n(I18nKey.searchLoading) : i18n(I18nKey.searchViewMore).replace("{count}", String(total - results.length))}
+                </button>
+            {/if}
+        {:else if failed}
+            <button class="card-base p-10 text-center w-full text-50 rounded-(--radius-large)" on:click={() => search()}>
+                搜索暂时不可用，点击重试。
+            </button>
         {:else if keyword}
             <div class="card-base p-10 text-center text-50 rounded-(--radius-large)">
                 {i18n(I18nKey.searchNoResults)}

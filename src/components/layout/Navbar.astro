@@ -428,7 +428,7 @@ if (document.readyState === 'loading') {
 </script>
 
 {
-    import.meta.env.PROD && (
+    import.meta.env.PROD && import.meta.env.FIREFLY_DYNAMIC !== "1" && (
         <script is:inline data-swup-ignore-script define:vars={{ scriptUrl: url('/pagefind/pagefind.js') }}>
             {/* 你的 loadPagefind 函数的完整内容放在这里 */}
             async function loadPagefind() {

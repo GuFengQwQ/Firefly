@@ -1,0 +1,136 @@
+.social-list.panel {
+	padding-block: 0;
+	overflow-wrap: anywhere;
+	font-variant-numeric: tabular-nums;
+}
+
+.social-list article {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 16px;
+	padding: 20px 0;
+}
+
+.social-list article + article {
+	border-top: 1px solid var(--line);
+}
+
+.social-list .social-content {
+	flex: 1 1 15rem;
+	display: grid;
+	gap: 7px;
+	min-width: 0;
+}
+
+.social-list p {
+	margin: 0;
+	line-height: 1.65;
+}
+
+.social-list a {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	color: inherit;
+	width: fit-content;
+	max-width: 100%;
+	text-decoration: none;
+}
+
+.social-list a:hover {
+	text-decoration: underline;
+	text-underline-offset: 0.22em;
+}
+
+.social-list svg {
+	flex: none;
+}
+
+.social-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-left: auto;
+}
+
+.social-search {
+	position: relative;
+	flex: 1 1 10rem;
+	max-width: 26rem;
+	min-width: 0;
+}
+
+.social-search input {
+	width: 100%;
+	padding-left: 40px;
+}
+
+.social-search svg {
+	position: absolute;
+	left: 13px;
+	top: calc(50% - 9px);
+	pointer-events: none;
+	color: var(--muted);
+}
+
+.social-dialog {
+	margin: auto;
+	padding: 24px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--bg);
+	color: var(--ink);
+	width: min(35rem, 94vw);
+	max-height: 90dvh;
+	overflow-wrap: anywhere;
+	overscroll-behavior: contain;
+}
+
+.social-dialog h2 {
+	font-size: 1.3rem;
+	margin: 0;
+}
+
+.social-dialog [role="alert"] {
+	border-inline-start: 4px solid var(--accent);
+	padding-inline-start: 10px;
+}
+
+.social-dialog::backdrop {
+	background: rgb(0 0 0 / 58%);
+	backdrop-filter: blur(6px);
+}
+
+html[data-device="mobile"] .social-search {
+	max-width: none;
+}
+
+html[data-device="mobile"] .social-search input {
+	border-radius: 100px;
+}
+
+html[data-device="mobile"] .social-list article {
+	gap: 12px;
+}
+
+html[data-device="mobile"] .social-list .social-content {
+	flex-basis: 0;
+}
+
+html[data-device="mobile"] .social-list .social-actions {
+	flex-basis: 100%;
+}
+
+html[data-device="mobile"] .social-list .social-actions .btn {
+	min-height: 44px;
+	min-width: 44px;
+}
+
+html[data-device="mobile"] .social-dialog {
+	border: 0;
+	border-radius: 28px;
+	padding: 20px;
+}

@@ -15,7 +15,7 @@ const description = "";
     </div>
 </MainGridLayout>
 
-{import.meta.env.PROD && (
+{import.meta.env.PROD && import.meta.env.FIREFLY_DYNAMIC !== "1" && (
 <script is:inline define:vars={{ scriptUrl: url('/pagefind/pagefind.js') }}>
     if (!window.pagefind) {
         async function loadPagefind() {

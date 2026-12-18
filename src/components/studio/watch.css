@@ -1,0 +1,138 @@
+/* Reference frame is 1920 × 1080. Keep 3D descendants in one camera space.
+   Clipping is specific to flat surfaces, never applied to the stage itself. */
+.watch-screen {
+    --grid-opacity: .15;
+    position: fixed;
+    inset: 0;
+    overflow: clip;
+    isolation: isolate;
+    background: radial-gradient(ellipse 55% 51% at 50% 45%, #393935 0, #252525 48%, #181818 90%);
+    color: #fff;
+}
+.watch-screen.with-panel { --grid-opacity:.47 }
+.watch-screen .instrument,.hud-plane {
+    position:absolute;
+    left:50%;top:50%;
+    width:1920px;height:1080px;
+    margin:-540px 0 0 -960px;
+    transform-origin:center;
+    transform-style:preserve-3d;
+}
+.hud-plane{pointer-events:none;transform:var(--projection)}
+.focused .hud-plane{transform:none;z-index:2}
+.watch-controls,.watch-traces {
+    position:absolute;inset:0;
+    transform-style:preserve-3d;
+    pointer-events:none;
+    user-select:none;
+}
+.watch-controls :is(button,a) {pointer-events:auto}
+.watch-land {
+    position:absolute;
+    left:50%;top:50%;
+    width:750px;height:750px;
+    margin:-375px;
+    overflow:hidden;
+    border-radius:50%;
+    transform: translate3d(0,-1.13px,0) scale(1.2953);
+    background:#212121;
+    transition:opacity .25s;
+}
+.with-panel .watch-land {opacity:.06}
+.with-panel .watch-land .geography :is(.column,.place,.meter,.magnification,.coordinates){visibility:hidden}
+.watch-traces i {
+    position:absolute;
+    top:50%;left:50%;
+    height:17px;
+    margin-top:-8.5px;
+    transform-origin:left center;
+    color:#ffffff7a;
+    background:repeating-linear-gradient(0deg,currentColor 0 1.65px,transparent 1.65px 3.8px);
+    box-shadow:0 0 12px #ffffff0d;
+}
+.watch-traces .yellow {
+    color:#ffe456cb;
+    background:repeating-linear-gradient(0deg,currentColor 0 2px,transparent 2px 5.2px);
+    box-shadow:0 0 18px #ffea561c;
+}
+.dial-pane {
+    position:absolute;left:50%;top:50%;
+    width:530px;height:458px;
+    margin:-229px 0 0 -265px;
+    transform:translate3d(0,-56.48px,0) scale(1.2575);
+    font-size:15px;
+    pointer-events:none;
+}
+.dial-head {height:63px;color:#f7f7f7;letter-spacing:1px;text-shadow:0 1px 6px #000}
+.dial-head small {font:600 10px/1.2 Arial,sans-serif;color:#aaa;letter-spacing:1.3px}
+.dial-head>div {display:flex;align-items:center;gap:7px;border-bottom:1px solid #ffffff42;position:relative;height:37px;padding-bottom:6px}
+.dial-head>div:after {content:"";position:absolute;left:0;bottom:-1px;width:49px;height:2px;background:#ffe854}
+.dial-head h1 {font-size:21px;line-height:1.25;letter-spacing:1.5px;margin-right:auto}
+.dial-head span {font:700 10px Arial,sans-serif;letter-spacing:.6px;color:#ffec56;background:#181817ce;padding:4px 8px}
+.dial-head :is(button,a),.dismiss-pane {
+    pointer-events:auto;
+    display:grid;place-items:center;
+    background:#272726;color:white;
+    width:28px;height:27px;
+    border:1px solid #ffffff40;
+    border-radius:3px;
+}
+.dial-head :is(button,a):hover,.dismiss-pane:hover {color:#151515;background:#ffe14b}
+.dismiss-pane {margin:16px auto auto;border-radius:50%;width:26px;height:26px;color:#151515;background:#fffe}
+.watch-module {
+    position:relative;
+    overflow:auto;
+    width:100%;
+    height:375px;
+    pointer-events:auto;
+    isolation:isolate;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+    scrollbar-color:#ffe358 #3338;
+    animation:unfold-panel .22s cubic-bezier(.2,.8,.2,1);
+}
+@keyframes unfold-panel {from{opacity:0;transform:translateY(15px) scale(.96)}to{opacity:1;transform:none}}
+.projection-mask {position:fixed;inset:0;background:#080808af;z-index:1}
+.dial-pane.expanded {
+    width:1152px;height:744px;
+    margin:-372px 0 0 -576px;
+    padding:20px 26px;
+    background:linear-gradient(115deg,#141414f5,#222222ee);
+    box-shadow:inset 0 0 0 1px #ffffff6e, 0 26px 95px #000a,0 0 24px #ffdc4e12;
+    border-top:4px solid #ffe14b;
+    transform:scale(var(--fit));
+    pointer-events:auto;
+}
+.watch-module.expanded {height:640px}
+.watch-hint {position:absolute;bottom:2.4%;width:100%;text-align:center;pointer-events:none}
+.watch-hint :is(button,a){color:#b0afac;pointer-events:auto;font-size:clamp(8px,.7vw,16px);letter-spacing:1px;font-weight:600}
+.watch-hint :is(button,a):hover {color:white}
+
+/* 60 Hz visibility keys from the watch_in01 clip. Stagger only the initial
+   deployment. Menu navigation keeps the camera and each orbit running. */
+@media (prefers-reduced-motion:no-preference) {
+    .watch-screen { animation:watch-on .3s ease-out }
+    .watch-screen :is(.watch-name,.telemetry,.watch-usage,.watch-hint,.hud-plane){animation:watch-on .16s ease-out .22s backwards}
+    .watch-land{--frame:33}
+    .watch-clock{--frame:25}
+    .watch-right .arrow{--frame:33}
+    .watch-arcs a:first-child{--frame:34}
+    .watch-arcs a+a{--frame:37}
+    .watch-card,.watch-power,.watch-logo{--frame:42}
+    .watch-controls :is(.watch-left a,.cell,.watch-clock,.arrow,.watch-arcs a,.watch-power,.watch-card,.watch-logo),
+    .watch-land{
+        animation:ignite .05s linear calc(var(--frame) / 60 * 1s) backwards;
+    }
+    .watch-controls :is(.cell,.watch-clock,.watch-left a){
+        animation-name:ignite,key-lift;
+        animation-duration:.05s,calc((45 - var(--frame)) / 60 * 1s);
+        animation-timing-function:linear,cubic-bezier(.25,.1,.25,1);
+    }
+    .watch-left a{--from:20px 0 0}
+    .watch-traces i{animation:extend-track .55s ease .2s backwards}
+    .watch-arcs::before,.watch-arcs::after{animation:watch-on .14s ease-out .52s backwards}
+}
+@keyframes watch-on {from{opacity:0}}
+@keyframes ignite {0%,66.667%{opacity:0}33.333%,100%{opacity:1}}
+@keyframes key-lift {from{translate:var(--from,0 0 -50px)}}
+@keyframes extend-track {from{opacity:0;scale:1 .33}}

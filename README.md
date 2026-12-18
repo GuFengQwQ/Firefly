@@ -1,3 +1,4 @@
+> 本分支新增自托管博客和管理后台。请从 [Firefly Studio 快速开始](docs/studio.md)、[写作指南](docs/studio-editor.md) 或[服务器迁移手册](docs/self-hosting.md)进入。下方为原主题的静态模式说明。
 
 <img src="./docs/images/1131.webp" width = "350" height = "500" alt="Firefly" align=right />
 

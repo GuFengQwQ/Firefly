@@ -20,11 +20,13 @@ const PAGE_SIZE = 30;
 async function fetchBilibiliByType(
 	uid: string,
 	type: number,
+	signal?: AbortSignal,
 ): Promise<BilibiliItem[]> {
 	const items: BilibiliItem[] = [];
 	// 第一页，获取 total
 	const firstRes = await fetch(
 		`${BILIBILI_API}?type=${type}&vmid=${uid}&pn=1&ps=${PAGE_SIZE}`,
+		{ signal },
 	);
 	const firstJson = await firstRes.json();
 	if (firstJson.code !== 0 || !firstJson.data?.list?.length) return items;
@@ -40,6 +42,7 @@ async function fetchBilibiliByType(
 			promises.push(
 				fetch(
 					`${BILIBILI_API}?type=${type}&vmid=${uid}&pn=${pn}&ps=${PAGE_SIZE}`,
+					{ signal },
 				)
 					.then((r) => r.json())
 					.then((j) => j.data?.list || []),
@@ -53,13 +56,36 @@ async function fetchBilibiliByType(
 	return items;
 }
 
+// Reuse one in-flight request across readers. The static site still fetches
+// once per build, while the server refreshes periodically, even on failure.
+let cached:
+	| {
+			uid: string;
+			expires: number;
+			promise: Promise<StandardizedAnime[]>;
+	  }
+	| undefined;
+
+export function fetchBilibiliList(uid: string): Promise<StandardizedAnime[]> {
+	if (import.meta.env.FIREFLY_DYNAMIC !== "1") return loadBilibiliList(uid);
+	if (cached?.uid !== uid || cached.expires <= Date.now()) {
+		cached = {
+			uid,
+			expires: Date.now() + 15 * 60_000,
+			promise: loadBilibiliList(uid, AbortSignal.timeout(6000)),
+		};
+	}
+	return cached.promise;
+}
+
 /** 获取 Bilibili 追番（type=1）+ 追剧（type=2）并标准化 */
-export async function fetchBilibiliList(
+async function loadBilibiliList(
 	uid: string,
+	signal?: AbortSignal,
 ): Promise<StandardizedAnime[]> {
 	const [animeItems, dramaItems] = await Promise.all([
-		fetchBilibiliByType(uid, 1),
-		fetchBilibiliByType(uid, 2),
+		fetchBilibiliByType(uid, 1, signal),
+		fetchBilibiliByType(uid, 2, signal),
 	]);
 	console.log(
 		`[Bilibili] Fetched ${animeItems.length + dramaItems.length} items (anime: ${animeItems.length}, drama: ${dramaItems.length}).`,

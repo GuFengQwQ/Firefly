@@ -95,11 +95,17 @@ export async function renderFeedEntries(
 	opts: { includeContent?: boolean } = {},
 ): Promise<FeedEntry[]> {
 	const { includeContent = true } = opts;
-	const renderers = await loadRenderers([
-		getMDXRenderer(),
-		getSvelteRenderer(),
-	]);
-	const container = await AstroContainer.create({ renderers });
+	// Published studio posts already have rendered HTML. Keep RSS/Atom free of
+	// per-request MDX/Svelte container bootstrapping on small servers.
+	const container =
+		includeContent && import.meta.env.FIREFLY_DYNAMIC !== "1"
+			? await AstroContainer.create({
+					renderers: await loadRenderers([
+						getMDXRenderer(),
+						getSvelteRenderer(),
+					]),
+				})
+			: undefined;
 	const entries: FeedEntry[] = [];
 	for (const post of posts) {
 		const link = url(`/posts/${post.id}/`);
@@ -125,8 +131,9 @@ export async function renderFeedEntries(
 			entries.push({ ...base, content: "", isPasswordProtected: false });
 			continue;
 		}
-		const { Content } = await render(post);
-		const rawContent = await container.renderToString(Content);
+		const rawContent = container
+			? await container.renderToString((await render(post)).Content)
+			: (post.rendered?.html ?? "");
 		const cleanedContent = stripInvalidXmlChars(rawContent);
 		entries.push({
 			...base,
