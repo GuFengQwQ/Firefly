@@ -12,6 +12,7 @@ import type { Request, Response } from "express";
 import multer from "multer";
 import sharp from "sharp";
 import {
+	artworkFolders,
 	type FileMedia,
 	type MediaKind,
 	mediaAccept,
@@ -25,6 +26,11 @@ import {
 } from "./media-sources.ts";
 
 const defaults = { images: "articles", files: "attachments" };
+const pinned = [defaults.images, ...Object.values(artworkFolders)];
+function folderRank(folder: string) {
+	const index = pinned.indexOf(folder);
+	return index < 0 ? pinned.length : index;
+}
 const diskReserve = 128 * 1024 ** 2;
 const textTypes = mediaAccept.text.split(",");
 const fileTypes = [...textTypes, ...mediaAccept.files.split(",")];
@@ -341,6 +347,7 @@ export function installMedia({
 			.all(kind, folder) as MediaRow[];
 		const items = rows.map((row) => mediaDetails(row));
 		if (kind === "images") {
+			folders.sort((a, b) => folderRank(a.name) - folderRank(b.name));
 			for (const original of [...originals, ...imported]) {
 				const match = folders.find((f) => f.name === original.folder);
 				if (match) match.count++;

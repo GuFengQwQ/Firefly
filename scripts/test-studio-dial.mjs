@@ -542,8 +542,21 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await body.getByRole("button", { name: "祀", exact: true }).click();
 			await body.getByRole("button", { name: "从图库选择" }).click();
 			const library = body.locator(".background-library");
-			await library.locator(".folder[title=articles]").click();
-			await library.locator(".asset .primary").first().click();
+			const wallpaper = body.locator(".background-picker img");
+			await expect(library.locator(".asset")).toHaveCount(32);
+			await library.getByLabel("搜索当前文件夹").fill("不浊");
+			await library.locator(".asset .primary").click();
+			await expect(wallpaper).toHaveJSProperty("naturalWidth", 1920);
+			assert.equal(
+				decodeURIComponent(await wallpaper.getAttribute("src")),
+				"/gallery/名片/祀 · 不浊.webp",
+			);
+			await body.getByRole("button", { name: "从图库选择" }).click();
+			await library.locator(".folder[title=潜能插画]").click();
+			await expect(library.locator(".asset")).toHaveCount(112);
+			await library.getByLabel("搜索当前文件夹").fill("祀·潜能五");
+			await library.locator(".asset .primary").click();
+			await expect(wallpaper).toHaveJSProperty("naturalWidth", 2048);
 			await body.getByLabel("虚化", { exact: true }).fill("12");
 			await body.getByRole("button", { name: "保存外观" }).click();
 			await expect(page.getByText("已保存后台外观")).toBeVisible();
@@ -557,6 +570,13 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await expect(
 				page.locator(".watch-screen > .watch-wallpaper img"),
 			).toHaveCSS("filter", /blur\(12px\)/);
+			const saved = await (
+				await page.request.get(origin + "/api/admin/appearance")
+			).json();
+			assert.equal(
+				decodeURIComponent(saved.wallpaper),
+				"/gallery/潜能插画/祀·潜能五·不浊.webp",
+			);
 		}
 		if (view === "editor") {
 			await checkPreview(page, body);
