@@ -176,7 +176,7 @@ async function receiveFile(
 ) {
 	// Check both the declared request length and the actual file stream. A
 	// reverse proxy may forward the body in chunks, without Content-Length.
-	const remaining = await uploadSpace(dest);
+	const { availableBytes: remaining } = await uploadSpace(dest);
 	if (req.aborted || res.destroyed) throw new HttpError(400, "上传已取消");
 	if (!remaining || Number(req.headers["content-length"]) > remaining)
 		throw insufficientSpace();
@@ -211,13 +211,17 @@ async function receiveFile(
 
 async function uploadSpace(dest: string) {
 	const space = await statfs(dest);
-	return Math.max(
-		0,
-		Math.min(
-			Number.MAX_SAFE_INTEGER - 1,
-			space.bavail * space.bsize - diskReserve,
-		),
+	const totalBytes = Math.min(
+		Number.MAX_SAFE_INTEGER - 1,
+		space.blocks * space.bsize,
 	);
+	return {
+		totalBytes,
+		availableBytes: Math.max(
+			0,
+			Math.min(totalBytes, space.bavail * space.bsize - diskReserve),
+		),
+	};
 }
 
 function insufficientSpace() {
@@ -358,7 +362,7 @@ export function installMedia({
 			folder,
 			folders,
 			items,
-			availableBytes: await uploadSpace(storage),
+			...(await uploadSpace(storage)),
 		});
 	});
 

@@ -406,8 +406,15 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 		.poll(async () => (await tracks()).every((m, i) => m !== start[i]))
 		.toBe(true);
 
-	await page.getByLabel("放大地图", { exact: true }).click();
-	await page.getByLabel("重置视图", { exact: true }).click();
+	await expect(
+		page.getByRole("button", { name: /^(放大地图|缩小地图|重置视图)$/ }),
+	).toHaveCount(0);
+	const scale = page.locator(".geography .magnification");
+	const originalScale = await scale.textContent();
+	await page.locator(".geography .pan").press("=");
+	await expect(scale).not.toHaveText(originalScale);
+	await page.locator(".geography .pan").press("-");
+	await expect(scale).toHaveText(originalScale);
 	await page.locator(".watch-right .down").click();
 	const rail = page.locator(".watch-right");
 	await expect(rail).toHaveAttribute("data-offset", "1");
@@ -440,8 +447,20 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 		await expect(page).toHaveTitle(consoleTitle);
 		const body = page.locator(".watch-module");
 		await expect(
-			body.locator(".panel,.editor-host iframe,.friend-roster").first(),
+			body
+				.locator(".library,.panel,.editor-host iframe,.friend-roster")
+				.first(),
 		).toBeVisible();
+		if (view === "images") {
+			const folders = body.getByRole("button", { name: "选择文件夹" });
+			await folders.click();
+			await expect(body.locator(".folder-links")).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(folders).toHaveAttribute("aria-expanded", "false");
+			await folders.click();
+			await body.locator(".folder[title=潜能插画]").click();
+			await expect(body.locator(".asset")).toHaveCount(112);
+		}
 		await page.locator(".dial-head button").click();
 		await expect(body).toHaveClass(/expanded/);
 		await expect
@@ -451,6 +470,36 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await page.evaluate(() => !!document.fullscreenElement),
 			false,
 		);
+		if (view === "images" || view === "files") {
+			await expect(body.locator(".upload")).toHaveText(
+				/^\s*\d+(\.\d+)?G\/\d+(\.\d+)?G\s*$/,
+			);
+			await expect(body.getByRole("searchbox")).not.toHaveAttribute(
+				"placeholder",
+			);
+		}
+		if (view === "images") {
+			const grid = body.locator(".grid");
+			const folders = body.locator(".folder-links");
+			const top = (locator) => locator.evaluate((node) => node.scrollTop);
+			const left = await top(folders);
+			await grid.hover();
+			await page.mouse.wheel(0, 560);
+			await expect.poll(() => top(grid)).toBeGreaterThan(100);
+			assert.equal(await top(folders), left);
+			assert.equal(await top(body), 0);
+			const right = await top(grid);
+			await folders.evaluate((node) => {
+				node.scrollTop = node.scrollHeight;
+			});
+			assert.ok((await top(folders)) > 0);
+			assert.equal(await top(grid), right);
+			await body.getByRole("searchbox").fill("祀·潜能五");
+			await expect(body.locator(".asset")).toHaveCount(1);
+			await expect(body.locator(".asset .open")).toBeInViewport();
+			// Escape belongs to the search field until focus leaves it.
+			await body.getByRole("searchbox").blur();
+		}
 		if (view === "friends") {
 			const application = body.locator(".switch-list");
 			await application.click();
@@ -677,6 +726,14 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 	await expect(page.getByLabel("操作音效", { exact: true })).toHaveValue("76");
 	assert.deepEqual(sounds, [], "Muted login must not download audio");
 	const phone = await browser.newPage({ ...devices["iPhone 13"] });
+	const phoneAudio = [];
+	phone.on("request", (request) => {
+		if (
+			request.resourceType() === "media" ||
+			/\.(ogg|mp3|wav)(\?|$)/.test(request.url())
+		)
+			phoneAudio.push(request.url());
+	});
 	await phone.goto(`${origin}/admin/`);
 	await expect(phone).toHaveTitle(consoleTitle);
 	await expect(phone.locator("#username")).toHaveValue("");
@@ -689,6 +746,7 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 		location.hash = "settings";
 	});
 	await phone.getByRole("tab", { name: "后台外观" }).click();
+	await expect(phone.getByLabel("操作音效", { exact: true })).toHaveCount(0);
 	await phone.getByRole("button", { name: "选择个人名片" }).click();
 	const mobileCards = phone.locator(".card-picker");
 	await expect(mobileCards.locator(".choice[aria-pressed=true]")).toContainText(
@@ -712,5 +770,10 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 	await phone.setViewportSize({ width: 844, height: 390 });
 	await expect(phone.locator(".mobile-hub")).toBeVisible();
 	await expect(phone.locator(".instrument")).toHaveCount(0);
+	assert.deepEqual(
+		phoneAudio,
+		[],
+		"Phone must not request music or sound effects",
+	);
 	assert.deepEqual(errors, []);
 });

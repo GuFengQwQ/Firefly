@@ -61,7 +61,7 @@
     transition:opacity .25s;
 }
 .with-panel .watch-land {opacity:.06}
-.with-panel .watch-land .geography :is(.column,.place,.meter,.magnification,.coordinates){visibility:hidden}
+.with-panel .watch-land .geography :is(.place,.meter,.magnification,.coordinates){visibility:hidden}
 .watch-traces i {
     position:absolute;
     top:50%;left:50%;

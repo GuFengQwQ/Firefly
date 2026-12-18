@@ -13,6 +13,10 @@ const beat = 60 / 122;
 const bridgeLead = 2.5 * beat;
 const endingLead = beat / 2;
 const key = "console.login.sound";
+// Admin.astro fixes the device once, regardless of resizing or rotation.
+export const desktopAudio: boolean =
+	typeof document !== "undefined" &&
+	document.documentElement.dataset.device === "desktop";
 const defaults = { muted: false, music: 65, effects: 85 };
 type Levels = typeof defaults;
 export type Effect =
@@ -45,9 +49,12 @@ function preferences(): Levels {
 	return { ...defaults };
 }
 
-export const levels: Writable<Levels> = writable(preferences());
+export const levels: Writable<Levels> = writable(
+	desktopAudio ? preferences() : { ...defaults, muted: true },
+);
 
 export function changeSound(patch: Partial<Levels>): void {
+	if (!desktopAudio) return;
 	const next = { ...get(levels), ...patch };
 	levels.set(next);
 	try {
@@ -274,6 +281,7 @@ class StudioMixer {
 
 let active: StudioMixer | undefined;
 export function beginLoginAudio(): void {
+	if (!desktopAudio) return;
 	active?.dispose();
 	try {
 		active = new StudioMixer(true);
@@ -282,6 +290,7 @@ export function beginLoginAudio(): void {
 	}
 }
 export function sound(cue: Effect): void {
+	if (!desktopAudio) return;
 	// Restored sessions instantiate an effects-only mixer on the first action.
 	if (!active) {
 		const opts = get(levels);

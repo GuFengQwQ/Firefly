@@ -349,15 +349,6 @@ function key(event: KeyboardEvent) {
 	{/if}
 	<div class="reticle" class:covered={device && Math.hypot(deviceX,deviceY)<12} aria-hidden="true"></div>
 	<div class="magnification" title="地图数据 © Natural Earth · WGII · 高德地图 AMap · NOAA ETOPO 2022">{view.zoom.toFixed(1)}×</div>
-	<div class="column">
-		<button type="button" disabled={view.zoom>=128} aria-label="放大地图" onclick={()=>zoom(1.5)}>+</button>
-		<button type="button" disabled={view.zoom<=1} aria-label="缩小地图" onclick={()=>zoom(1/1.5)}>−</button>
-		<button type="button" aria-label="重置视图" onclick={()=>{selected=-1;focus(device?.longitude??initial.x,device?-device.latitude:initial.y,initial.zoom)}}>
-			<svg viewBox="0 0 20 20" aria-hidden="true" width="16" fill="none" stroke="currentColor" stroke-width="1.7">
-				<path d="M3 8a7 7 0 1 1 1 6M2 3v6h6"/>
-			</svg>
-		</button>
-	</div>
 	<button class="place" type="button" aria-label="在地图中心放置标记"
 		title={deviceAtCenter?"设备位置不会保存，移动地图后可放置标记":"在地图中心放置标记"}
 		disabled={pins.length>=128 || deviceAtCenter} onkeydown={key} onclick={()=>place()}><i></i></button>
@@ -396,7 +387,7 @@ canvas.ready{opacity:1}
 .geography .pan{cursor:grab;position:absolute;inset:0;width:100%;height:100%;touch-action:none;z-index:2}
 .geography .pan:active{cursor:grabbing}
 .geography .pan:focus-visible{outline-offset:-70px;border-radius:50%}
-.marker,.reticle,.geography .retry,.magnification,.column,.place,.meter,.coordinates{position:absolute;translate:-50% -50%;z-index:3}
+.marker,.reticle,.geography .retry,.magnification,.place,.meter,.coordinates{position:absolute;translate:-50% -50%;z-index:3}
 .geography .marker{--tone:#ffeb49;top:0;left:0;width:32px;height:32px;border-radius:50%}
 .marker::before,.marker::after,.marker i{position:absolute;content:"";border-radius:50%}
 .marker::before{width:14px;height:14px;background:#343026bd;border:1.75px solid var(--tone);box-shadow:0 0 0 1px #0008}
@@ -420,11 +411,10 @@ canvas.ready{opacity:1}
 :global([inert]) :is(.locate,.my-position){display:none}
 .geography .retry{left:50%;top:50%;background:#171717;padding:8px 12px}
 .magnification{top:198px;left:50%;padding:3px 7px;font-size:11px;font-weight:750;color:#ffde44;background:#131313;font-variant-numeric:tabular-nums}
-.column{top:350px;left:102px;display:grid;gap:3px}
-.geography .column button,.geography .place,.geography .coordinates button{width:29px;height:29px;background:#232323;border:1px solid #ffffff0c;font-size:20px;line-height:1;font-weight:500}
+.geography .place,.geography .coordinates button{width:29px;height:29px;background:#232323;border:1px solid #ffffff0c;font-size:20px;line-height:1;font-weight:500}
 .geography .place{top:343px;left:648px;border-radius:50%}
 .place i{background:currentColor;width:8px;height:8px;border-radius:50%}
-.geography .column button:not(:disabled):hover,.geography .place:not(:disabled):hover,.geography .coordinates button:hover{background:#ffdc43;color:#171717}
+.geography .place:not(:disabled):hover,.geography .coordinates button:hover{background:#ffdc43;color:#171717}
 .coordinates{display:flex;align-items:center;gap:9px;background:#191919f0;left:375px;top:494px;padding:6px 9px;font:600 12px/1.6 Consolas,monospace}
 .coordinates b{color:#ffe24a}
 .meter{top:560px;left:375px;display:flex;align-items:center;gap:7px;background:#1c1c1c;border:1px solid #ffffff18;min-width:286px;height:39px;padding:0 10px;font-variant-numeric:tabular-nums;white-space:nowrap;color:white;text-decoration:none}
