@@ -27,6 +27,7 @@ import {
 } from "./display";
 import ImageLibrary from "./ImageLibrary.svelte";
 import { changeSound, levels, sound } from "./login-audio";
+import { artworkFolders } from "./media-types";
 import { friendCard, namecard } from "./namecards";
 import type { Friend } from "./social";
 import Wallpaper from "./Wallpaper.svelte";
@@ -222,7 +223,7 @@ onDestroy(() => {
 			<button type="button" class="config-button save save-display" disabled={!change || busy} onclick={save}><Check size={16}/>{busy?"保存中…":"保存外观"}</button>
 		</div>
 		{#if picking}
-			<ImageLibrary title="选择表盘背景" onSelect={selectBackground} onClose={()=>picking=false}/>
+			<ImageLibrary title="选择表盘背景" initialFolder={artworkFolders.cards} onSelect={selectBackground} onClose={()=>picking=false}/>
 		{/if}
 		{#if selector}
 			<CardPicker title={selector==="profile"?"选择个人名片":"选择好友名片"}

@@ -1,6 +1,10 @@
 import { lstatSync, readdirSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
-import { mediaAccept } from "../src/components/studio/media-types.ts";
+import {
+	artworkFolders,
+	mediaAccept,
+} from "../src/components/studio/media-types.ts";
+import { namecards } from "../src/components/studio/namecards.ts";
 import { backgroundWallpaper } from "../src/config/backgroundWallpaper.ts";
 import { galleryConfig } from "../src/config/galleryConfig.ts";
 
@@ -79,8 +83,8 @@ export function repositoryImages(root = process.cwd()) {
 			add(image);
 	}
 
-	// Only the blog's configured wallpapers, current pair of logos and avatar
-	// are public source assets. Ignore unreferenced files, studio-* and Pio.
+	// Only include configured wallpapers, current logos and the avatar from
+	// the blog's source image tree.
 	const src = backgroundWallpaper.src;
 	const wallpapers =
 		Array.isArray(src) || typeof src === "string"
@@ -98,6 +102,30 @@ export function repositoryImages(root = process.cwd()) {
 	}
 	for (const image of imageFiles(root, "src/assets/images", "avatar")) {
 		if (image.name === "avatar.webp") add(image);
+	}
+
+	// Only the two artwork directories and the named card variants are
+	// reusable gallery assets. Keep UI textures and picker thumbnails out.
+	for (const [folder, path] of [
+		[artworkFolders.cards, "src/assets/studio-card-art"],
+		[artworkFolders.potential, "src/assets/studio-potential"],
+	]) {
+		// Unicode order keeps each operator's 一、三、五 together on all hosts.
+		const art = imageFiles(root, path, folder);
+		art.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+		for (const image of art) add(image);
+	}
+	const cards = new Map(
+		imageFiles(root, `${publicDir}/studio-cards`, artworkFolders.faces).map(
+			(image) => [`/studio-cards/${image.name}`, image],
+		),
+	);
+	for (const card of namecards) {
+		const name = `${card.operator ? `${card.operator} · ` : ""}${card.name}.webp`;
+		const face = cards.get(card.image);
+		const banner = cards.get(card.banner);
+		if (face) add({ ...face, name });
+		if (banner) add({ ...banner, name, folder: artworkFolders.banners });
 	}
 	return images;
 }

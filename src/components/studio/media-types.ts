@@ -1,5 +1,13 @@
 export type MediaKind = "images" | "files";
 
+// The folder names are also stable URL segments for saved wallpapers.
+export const artworkFolders = {
+	cards: "名片",
+	potential: "潜能插画",
+	banners: "好友名片",
+	faces: "表盘名片",
+};
+
 export interface FileMedia {
 	id: string;
 	kind: MediaKind;

@@ -1,5 +1,5 @@
 import cards from "../../data/studio-cards.json" with { type: "json" };
-import { defaults } from "./display";
+import { defaults } from "./display.ts";
 
 export type Namecard = (typeof cards)[number] & { operator?: string };
 export const namecards: Namecard[] = cards;

@@ -27,8 +27,9 @@ import { blogUrl } from "./urls";
 
 const {
 	mode,
+	initialFolder,
 	onPick,
-}: { mode: MediaKind; onPick?: (item: FileMedia) => void } = $props();
+}: { mode: MediaKind; initialFolder?: string; onPick?: (item: FileMedia) => void } = $props();
 const images = $derived(mode === "images");
 const accept = $derived(
 	images ? mediaAccept.images : `${mediaAccept.files},${mediaAccept.text}`,
@@ -98,7 +99,7 @@ function chooseFolder(folder: string) {
 $effect(() => {
 	data = { folders: [], items: [], folder: "" };
 	failures = [];
-	void load(mode);
+	void load(mode, initialFolder);
 });
 
 async function createFolder(event: SubmitEvent) {

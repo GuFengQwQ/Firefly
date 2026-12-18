@@ -4,10 +4,12 @@ import { onMount } from "svelte";
 
 let {
 	title,
+	initialFolder,
 	onSelect,
 	onClose,
 }: {
 	title: string;
+	initialFolder?: string;
 	onSelect: (url: string) => void;
 	onClose: () => void;
 } = $props();
@@ -24,7 +26,7 @@ onMount(() => library.showModal());
 	{#await import("./Media.svelte")}
 		<p>正在加载图库…</p>
 	{:then media}
-		<media.default mode="images" onPick={item => { onSelect(item.url); library.close(); }}/>
+		<media.default mode="images" {initialFolder} onPick={item => { onSelect(item.url); library.close(); }}/>
 	{:catch e}
 		<p role="alert">图库加载失败。{e.message}</p>
 	{/await}

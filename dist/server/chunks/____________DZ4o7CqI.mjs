@@ -1,0 +1,9 @@
+import { t as createImageAsset } from "./image-asset_BH5rW11U.mjs";
+// src/assets/studio-potential/余烬·潜能一·誓言未竟.webp
+var 余烬·潜能一·誓言未竟_default = createImageAsset({
+	"src": "/_astro/余烬·潜能一·誓言未竟.wgK5taPn.webp",
+	"width": 2048,
+	"height": 1024,
+	"format": "webp"
+}, "src/assets/studio-potential/余烬·潜能一·誓言未竟.webp", false);
+export { 余烬·潜能一·誓言未竟_default as default };

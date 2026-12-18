@@ -21,6 +21,7 @@ import type {
 	FileMedia,
 	MediaListing,
 } from "../src/components/studio/media-types.ts";
+import { namecards } from "../src/components/studio/namecards.ts";
 import { blogUrl } from "../src/components/studio/urls.ts";
 import { parseDisplay } from "./appearance.ts";
 import { HttpError } from "./context.ts";
@@ -98,7 +99,7 @@ async function setup(t: TestContext, prepare?: (dir: string) => Promise<void>) {
 	return { request, media, upload, folder, stored, begin, db, dataDir };
 }
 
-test("repository includes only blog media and skips private albums, unlisted sources and game interface assets", async (t) => {
+test("repository skips private albums, unlisted sources and game interface assets", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "media-sources-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	for (const path of [
@@ -109,6 +110,8 @@ test("repository includes only blog media and skips private albums, unlisted sou
 		"dist/client/favicon/site.ico",
 		"dist/client/favicon/logo.png",
 		"dist/client/pio/models/avatar.png",
+		"dist/client/studio-cards/normal_1-thumb.webp",
+		"dist/client/studio-cards/unlisted.webp",
 		"src/assets/images/DesktopWallpaper/d2.webp",
 		"src/assets/images/DesktopWallpaper/unused.webp",
 		"src/assets/images/temporary.webp",
@@ -123,6 +126,47 @@ test("repository includes only blog media and skips private albums, unlisted sou
 		"favicon/logo.png",
 		"猫/玩具.webp",
 	]);
+});
+
+test("the gallery offers every card variant and potential illustration as a full-size wallpaper", async (t) => {
+	const { media, request } = await setup(t);
+	const names = namecards.map((card) =>
+		card.operator
+			? `${card.operator} · ${card.name}.webp`
+			: `${card.name}.webp`,
+	);
+	for (const folder of ["名片", "好友名片", "表盘名片", "潜能插画"]) {
+		const listing: MediaListing = await (
+			await media(`?kind=images&folder=${encodeURIComponent(folder)}`)
+		).json();
+		const files = listing.items.map((item) => item.name);
+		if (folder === "潜能插画") {
+			assert.equal(files.length, 112);
+			assert.ok(files.includes("管理员（女）·潜能一·记忆网纸.webp"));
+			assert.ok(files.includes("祀·潜能五·不浊.webp"));
+		} else {
+			assert.deepEqual(files.sort(), names.toSorted());
+		}
+		for (const item of listing.items) {
+			assert.ok(item.readonly);
+			assert.equal(
+				decodeURIComponent(item.url),
+				`/gallery/${folder}/${item.name}`,
+			);
+			assert.equal(
+				parseDisplay({ ...defaults, wallpaper: item.url }).wallpaper,
+				item.url,
+			);
+		}
+		const sample = listing.items.find((image) => image.name.includes("不浊"));
+		assert.ok(sample);
+		const response = await request(sample.url);
+		assert.equal(response.status, 200);
+		const metadata = await sharp(await response.arrayBuffer()).metadata();
+		assert.equal(metadata.format, "webp");
+		if (folder === "名片" || folder === "潜能插画")
+			assert.ok(metadata.width >= 1920);
+	}
 });
 
 test("all bundled media groups provide read-only images with stable public URLs", async (t) => {
