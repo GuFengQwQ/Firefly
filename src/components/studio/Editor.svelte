@@ -14,17 +14,21 @@ import {
 	Columns2,
 	Download,
 	ExternalLink,
-	Eye,
 	FileInput,
 	FilePenLine,
 	Image,
+	Minus,
+	Moon,
 	Paperclip,
-	PenLine,
+	Plus,
 	Redo2,
+	RotateCcw,
 	Rows2,
 	Save,
 	Send,
 	SlidersHorizontal,
+	Sun,
+	Type,
 	Undo2,
 	X,
 } from "lucide-svelte";
@@ -50,8 +54,62 @@ let { id, onsaved }: { id?: number; onsaved: (post: Post) => void } = $props();
 let mobile = $state(false);
 let shell = $state<HTMLDivElement>();
 let maximized = $state(false);
-let selectedMode = $state<"edit" | "split" | "preview">();
-const mode = $derived(selectedMode ?? (maximized ? "split" : "edit"));
+let explicitSplit = $state<boolean>();
+const split = $derived(explicitSplit ?? maximized);
+let night = $state(false);
+const themeLabel = $derived(night ? "切换到日间模式" : "切换到夜间模式");
+let chosenSize = $state<number>();
+let viewportWidth = $state(1440);
+const defaultSize = $derived(mobile ? 16 : maximized
+	? Math.round(Math.min(19, Math.max(16, viewportWidth * .0104)))
+	: split ? 13 : 14);
+const fontSize = $derived(chosenSize ?? defaultSize);
+let sizing = $state(false);
+let sizeButton = $state<HTMLButtonElement>();
+let sizePanel = $state<HTMLDivElement>();
+const themeKey = "console:editor:theme";
+const sizeKey = "console:editor:font-size";
+
+function remember(key: string, value?: string) {
+	try {
+		if (value === undefined) localStorage.removeItem(key);
+		else localStorage.setItem(key, value);
+	} catch {
+		// Preferences remain available in memory when site storage is disabled.
+	}
+}
+
+function changeTheme() {
+	night = !night;
+	remember(themeKey, night ? "night" : "day");
+}
+
+function resizeText(value?: number) {
+	chosenSize = value === undefined ? undefined : Math.max(12, Math.min(28, value));
+	remember(sizeKey, chosenSize?.toString());
+}
+
+async function toggleSize() {
+	sizing = !sizing;
+	if (sizing) {
+		await tick();
+		sizePanel?.querySelector("input")?.focus({ preventScroll: true });
+	}
+}
+
+function closeSize(event: Event) {
+	if (sizing && event.target instanceof Node && !sizePanel?.contains(event.target) && !sizeButton?.contains(event.target))
+		sizing = false;
+}
+
+function sizeKeydown(event: KeyboardEvent) {
+	if (!sizing || event.key !== "Escape") return;
+	event.preventDefault();
+	event.stopPropagation();
+	sizing = false;
+	sizeButton?.focus({ preventScroll: true });
+}
+
 let post = $state<Post>(emptyPost());
 let assetRoot = $state<string>();
 let tags = $state("");
@@ -121,7 +179,7 @@ function mountSource(element: HTMLDivElement) {
 	if (!doc) return element;
 	const style = doc.createElement("style");
 	style.textContent = `
-		html, body { height: 100%; margin: 0; overflow: hidden; color-scheme: light; }
+		html, body { height: 100%; margin: 0; overflow: hidden; }
 		body { container: source / inline-size; scrollbar-color: #797979 #15151711; }
 		*, *::after, *::before { box-sizing: border-box; }
 		${codeStyles}`;
@@ -129,19 +187,9 @@ function mountSource(element: HTMLDivElement) {
 	doc.documentElement.classList.add("watch-module");
 	doc.documentElement.lang = document.documentElement.lang;
 	doc.body.className = "ff-editor";
-	const theme = getComputedStyle(element);
-	doc.body.style.fontFamily = theme.fontFamily;
-	for (const token of [
-		"--ink",
-		"--muted",
-		"--line",
-		"--accent",
-		"--on-accent",
-		"--carbon",
-		"--code-tone",
-		"--bg",
-	])
-		doc.body.style.setProperty(token, theme.getPropertyValue(token));
+	doc.body.style.fontFamily = getComputedStyle(element).fontFamily;
+	doc.addEventListener("pointerdown", closeSize);
+	doc.addEventListener("focusin", closeSize);
 	doc.addEventListener("keydown", shortcut);
 	return doc.body;
 }
@@ -163,23 +211,28 @@ const rememberPosition = {
 
 $effect(() => {
 	const doc = sourceFrame?.contentDocument;
-	if (!doc) return;
+	if (!doc || !host || !editor) return;
+	doc.documentElement.classList.toggle("night", night);
+	const theme = getComputedStyle(host);
+	for (const token of ["--ink", "--muted", "--line", "--accent", "--on-accent", "--carbon", "--code-tone", "--bg"])
+		doc.body.style.setProperty(token, theme.getPropertyValue(token));
+});
+
+$effect(() => {
 	const view = editor;
-	doc.documentElement.classList.toggle("expanded", maximized);
-	const resize = () =>
-		doc.body.style.setProperty(
-			"--editor-size",
-			`${Math.min(19, Math.max(16, innerWidth * 0.0104))}px`,
-		);
-	resize();
-	if (view)
+	if (!view) return;
+	const doc = sourceFrame?.contentDocument;
+	doc?.documentElement.classList.toggle("expanded", maximized);
+	doc?.body.style.setProperty("--editor-size", `${fontSize}px`);
+	// Keep the selection and undo history in the same view on every reflow.
+	void split;
+	view.requestMeasure();
+	if (!mobile)
 		view.dispatch({
 			effects:
 				readingPosition ??
 				EditorView.scrollIntoView(view.state.selection.main.head),
 		});
-	window.addEventListener("resize", resize);
-	return () => window.removeEventListener("resize", resize);
 });
 
 async function initialize() {
@@ -291,7 +344,7 @@ $effect(() => {
 });
 
 // In the dial, leave the full writing width to the source. A maximized
-// editor can show both panes. An explicit tab selection always wins.
+// editor can show both panes. Keep a manual layout choice through resize.
 $effect(() => {
 	const module = shell?.closest(".watch-module");
 	if (!module || mobile) return;
@@ -306,6 +359,13 @@ $effect(() => {
 
 onMount(() => {
 	mobile = document.documentElement.dataset.device === "mobile";
+	try {
+		night = localStorage.getItem(themeKey) === "night";
+		const px = Number(localStorage.getItem(sizeKey));
+		if (Number.isInteger(px) && px >= 12 && px <= 28) chosenSize = px;
+	} catch {
+		// Start with the layout defaults.
+	}
 	void initialize();
 	return () => {
 		disposed = true;
@@ -443,7 +503,8 @@ function complete() {
 }
 </script>
 
-<svelte:window onkeydown={shortcut} onpagehide={writeBackup} />
+<svelte:window bind:innerWidth={viewportWidth} onkeydown={shortcut} onpagehide={writeBackup}
+	onkeydowncapture={sizeKeydown} onpointerdown={closeSize} onfocusin={closeSize} />
 
 {#snippet publication()}
 	{#if published}
@@ -451,23 +512,6 @@ function complete() {
 	{:else if post.id}
 		<span>草稿</span>
 	{/if}
-{/snippet}
-
-{#snippet modes()}
-	<div class="mode-bar">
-		<div class="modes">
-			<button aria-pressed={mode === "edit"} onclick={() => selectedMode = "edit"}>
-				<PenLine size={16}/>{#if !mobile}<small aria-hidden="true">EDIT</small>{/if}编辑
-			</button>
-			<button aria-pressed={mode === "split"} onclick={() => selectedMode = "split"}>
-				{#if mobile}<Rows2 size={16}/>对照{:else}<Columns2 size={16}/><small aria-hidden="true">SPLIT</small>分栏{/if}
-			</button>
-			<button aria-pressed={mode === "preview"} onclick={() => selectedMode = "preview"}>
-				<Eye size={16}/>{#if !mobile}<small aria-hidden="true">PREVIEW</small>{/if}预览
-			</button>
-		</div>
-		{#if mobile}<div class="state">{@render publication()}</div>{/if}
-	</div>
 {/snippet}
 
 {#snippet documentActions()}
@@ -496,7 +540,7 @@ function complete() {
 {:else if !ready}
 	<div class="empty" role="status">正在读取文章…</div>
 {:else}
-	<div class="ff-editor" bind:this={shell}>
+	<div class="ff-editor" class:night style:--editor-size={`${fontSize}px`} bind:this={shell}>
 		{#if backup}
 			<div class="panel toolbar recovery">
 				<span>本机有未保存的《{backup.title || "未命名文章"}》{backup.updated !== post.updated ? "，服务器版本已更改，请核对后再保存。" : ""}</span>
@@ -519,31 +563,50 @@ function complete() {
 						<div class="publication">{@render publication()}</div>
 					{/if}
 				</div>
-				{#if !mobile}{@render modes()}{/if}
 				<button class="btn edit-settings" class:tune={!settings} aria-haspopup="dialog" onclick={editSettings}>
 					<SlidersHorizontal size={17}/>文章设置
 				</button>
 			</div>
-			{#if mobile}{@render modes()}{/if}
-			<div class="writing-area" class:split={mode === "split"}>
-				<div class="source-pane" class:offscreen={mode === "preview"}>
+			<div class="writing-area" class:split>
+				<div class="source-pane">
 					<div class="tools">
 						{#if !mobile}<b class="source-title">正文<small aria-hidden="true">MARKDOWN</small></b>{/if}
 						<button title="语法补全 (Ctrl+Space)" aria-label="语法补全" onclick={complete}><Braces size={17}/>语法</button>
 						<button title="插入图片" aria-label="插入图片" onclick={() => pick("images")}><Image size={17}/></button>
 						<button title="插入附件" aria-label="插入附件" onclick={() => pick("files")}><Paperclip size={17}/></button>
-						<span></span>
+						<span class="divider"></span>
+						<button class="layout-toggle" aria-pressed={split} aria-label={mobile ? "对照" : "分栏"}
+							title={split ? "仅编辑" : mobile ? "上下对照" : "分栏预览"} onclick={() => explicitSplit = !split}>
+							{#if mobile}<Rows2 size={17}/>{:else}<Columns2 size={17}/>{/if}
+						</button>
+						<button class="type-toggle" aria-label="编辑器字号" aria-expanded={sizing} title="编辑器字号" bind:this={sizeButton} onclick={toggleSize}>
+							<Type size={17}/><b>{fontSize}</b>
+						</button>
+						<button aria-label={themeLabel} title={themeLabel} onclick={changeTheme}>
+							{#if night}<Sun size={17}/>{:else}<Moon size={17}/>{/if}
+						</button>
+						<span class="divider"></span>
 						<button title="撤销" aria-label="撤销" onclick={() => editor && undo(editor)}><Undo2 size={17}/></button>
 						<button title="重做" aria-label="重做" onclick={() => editor && redo(editor)}><Redo2 size={17}/></button>
 					</div>
+					{#if sizing}
+						<div class="size-panel" role="group" aria-label="调整正文字号" bind:this={sizePanel}>
+							<button type="button" aria-label="减小字号" disabled={fontSize <= 12} onclick={() => resizeText(fontSize - 1)}><Minus size={16}/></button>
+							<input type="range" min="12" max="28" step="1" value={fontSize} aria-label="正文字号" aria-valuetext={`${fontSize} 像素`}
+								oninput={(event) => resizeText(event.currentTarget.valueAsNumber)}/>
+							<button type="button" aria-label="增大字号" disabled={fontSize >= 28} onclick={() => resizeText(fontSize + 1)}><Plus size={16}/></button>
+							<output>{fontSize}px</output>
+							<button type="button" aria-label="恢复默认字号" title="恢复默认字号" onclick={() => resizeText()}><RotateCcw size={16}/></button>
+						</div>
+					{/if}
 					<div class="editor-host" bind:this={host}>
 						{#if !mobile}
 							<iframe title="Markdown 编辑器" bind:this={sourceFrame}></iframe>
 						{/if}
 					</div>
 				</div>
-				{#if mode !== "edit"}
-					<EditorPreview body={post.body} slug={post.slug} {assetRoot} source={mode === "split" ? editor?.scrollDOM : undefined}/>
+				{#if split}
+					<EditorPreview body={post.body} slug={post.slug} {assetRoot} source={editor?.scrollDOM} dark={night}/>
 					{#if !mobile && !words}
 						<div class="preview-empty">
 							<svg viewBox="0 0 196 134" fill="none" stroke="currentColor" aria-hidden="true">
@@ -569,10 +632,11 @@ function complete() {
 				{busy || backupMessage || (post.id ? "已保存" : "新文章")}
 			</small>
 			{#if mobile}
+				{#if post.id}<div class="state">{@render publication()}</div>{/if}
 				<small>{words.toLocaleString()} 字符</small>
 			{:else}
 				<small class="document-count">
-					{#if mode !== "preview"}<span>行 <b>{line}</b>　列 <b>{column}</b></span>{/if}
+					<span>行 <b>{line}</b>　列 <b>{column}</b></span>
 					<b>{words.toLocaleString()}</b> 字符
 				</small>
 			{/if}

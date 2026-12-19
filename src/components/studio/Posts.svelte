@@ -22,6 +22,7 @@ import ArtViewer from "./ArtViewer.svelte";
 import { api, type Post, toast } from "./client";
 import EditorPreview from "./EditorPreview.svelte";
 import { downloadMarkdown } from "./editor-files";
+import ArchiveWord from "./ArchiveWord.svelte";
 import RemoveDialog from "./RemoveDialog.svelte";
 import SeriesDialog from "./SeriesDialog.svelte";
 import { blogUrl } from "./urls";
@@ -272,7 +273,7 @@ async function restore() {
 	</header>
 	<div class="desk-sheets">
 		<aside class="desk-index">
-			<div class="index-label"><i></i>{tab===2?"草稿箱":"文章列表"}<b>{results.length}</b></div>
+			<div class="index-label"><i></i>{tab===2?"草稿箱":"文章列表"}<b>{results.length}</b><ArchiveWord word={tab === 2 ? "drafts" : "articles"}/></div>
 			{#key tab+"-"+needle}
 			<div class="index-rows" aria-busy={loading}>
 				{#each results as item (item.id)}

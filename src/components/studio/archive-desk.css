@@ -117,10 +117,10 @@
 }
 .mail-desk .index-label i {background-image:url("../../assets/studio-archive/mail_tab_icon_mail.png")}
 .index-label b {font-size:.94em;font-weight:500;color:var(--signal)}
+.index-label .mail-script {height:.46em;width:auto;flex-shrink:0;color:#f0f0ed;opacity:.87}
 .index-label::after {
-	content:"";flex:1;height:.3em;
-	background:url("../../assets/studio-archive/deco_mail_texture12.png") left center / auto 100% no-repeat,
-		linear-gradient(#ffffff45,#ffffff45) right center / calc(100% - 5em) 1px no-repeat;
+	content:"";flex:1;height:1px;
+	background:#ffffff45;
 }
 .index-rows {
 	display:flex;flex-direction:column;
@@ -339,7 +339,6 @@
 	opacity:.38;margin-bottom:.6em;
 }
 .spam-note {padding:.65em .85em;background:#ffab8618;border-left:3px solid #ed9366;color:#ffbc98}
-.post-desk .index-label::after {background-image:url("../../assets/studio-archive/deco_mission_end.png"),linear-gradient(#ffffff45,#ffffff45)}
 @container archive (width < 1120px) {
 	.desk-tabs button {min-width:0;padding-inline:.8em}
 	.paper-tools :is(button,a) {padding-inline:.82em}
