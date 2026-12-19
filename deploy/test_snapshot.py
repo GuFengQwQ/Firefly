@@ -144,18 +144,79 @@ class SnapshotTests(unittest.TestCase):
                                  (count,))
             self.assertEqual(len(list(saved.rglob(NEW + "*"))), 2 * count)
 
+    def test_move_after_database_copy_restarts_with_new_paths(self):
+        backup = snapshot.database
+        old = Path("uploads/files/docs/\u7b14\u8bb0") / (FILE + ".bin")
+        new = Path("uploads/files/archive") / old.name
+        attempts = []
+
+        def move_after_first_copy(source, destination):
+            required = backup(source, destination)
+            attempts.append(destination.parent)
+            if len(attempts) == 1:
+                (self.data / new).parent.mkdir()
+                os.link(self.data / old, self.data / new)
+                self.db.execute("UPDATE media SET folder = 'archive' WHERE id = ?", (FILE,))
+                self.db.commit()
+                (self.data / old).unlink()
+            return required
+
+        with patch.object(snapshot, "database", side_effect=move_after_first_copy):
+            saved = self.take()
+        self.assertEqual(len(attempts), 2)
+        self.assertNotEqual(*attempts)
+        self.assertEqual(list(self.backups.iterdir()), [saved])
+        manifest = json.loads((saved / "manifest.json").read_bytes())
+        self.assertNotIn(old.as_posix(), manifest["files"])
+        self.assertIn(new.as_posix(), manifest["files"])
+        self.assertEqual((saved / new).read_bytes(), b"document")
+        with closing(sqlite3.connect(saved / "studio.sqlite")) as db:
+            self.assertEqual(db.execute("SELECT folder FROM media WHERE id = ?", (FILE,)).fetchone(),
+                             ("archive",))
+
+    def check_delete_during(self, operation):
+        original = getattr(os, operation)
+        trigger = IMAGE + ".thumb.webp"
+
+        def remove(name, *args, **kwargs):
+            if name == trigger and kwargs.get("dir_fd") is not None:
+                self.db.execute("DELETE FROM media WHERE id = ?", (IMAGE,))
+                self.db.commit()
+                (self.data / "uploads" / trigger).unlink()
+                (self.data / "uploads" / (IMAGE + ".webp")).unlink()
+            return original(name, *args, **kwargs)
+
+        with (patch.object(os, operation, side_effect=remove),
+              patch.object(snapshot, "database", wraps=snapshot.database) as database):
+            saved = self.take()
+        self.assertEqual(database.call_count, 2)
+        self.assertEqual(list(self.backups.iterdir()), [saved])
+        self.assertEqual(list(saved.rglob(IMAGE + "*")), [])
+        with closing(sqlite3.connect(saved / "studio.sqlite")) as db:
+            self.assertEqual(db.execute("SELECT id FROM media").fetchall(), [(FILE,)])
+
+    def test_delete_between_listing_and_stat(self):
+        self.check_delete_during("stat")
+
+    def test_delete_between_stat_and_open(self):
+        self.check_delete_during("open")
+
     def test_missing_media_or_bad_size_aborts_without_pruning(self):
         previous = {self.take() for _ in range(7)}
         for path in [self.data / f"uploads/{IMAGE}.thumb.webp", self.data / f"uploads/{IMAGE}.webp"]:
             content = path.read_bytes()
             path.unlink()
-            with self.assertRaisesRegex(ValueError, "missing media"):
+            with (patch.object(snapshot, "database", wraps=snapshot.database) as database,
+                  self.assertRaisesRegex(snapshot.MissingMedia, "missing media")):
                 self.take()
+            self.assertEqual(database.call_count, 2)
             path.write_bytes(content)
         self.db.execute("UPDATE media SET size = size + 1")
         self.db.commit()
-        with self.assertRaisesRegex(ValueError, "size"):
+        with (patch.object(snapshot, "database", wraps=snapshot.database) as database,
+              self.assertRaisesRegex(ValueError, "size")):
             self.take()
+        self.assertEqual(database.call_count, 1)
         self.assertEqual(set(self.backups.iterdir()), previous)
 
     def test_links_special_files_and_bad_database_are_rejected(self):
@@ -194,9 +255,12 @@ class SnapshotTests(unittest.TestCase):
             with self.assertRaises(BlockingIOError):
                 self.take()
         previous = self.take()
-        with patch.object(snapshot, "copy_asset", side_effect=OSError("disk full")):
-            with self.assertRaisesRegex(OSError, "disk full"):
+        for error in (OSError("disk full"), FileNotFoundError("unrelated path")):
+            with (patch.object(snapshot, "copy_asset", side_effect=error),
+                  patch.object(snapshot, "database", wraps=snapshot.database) as database,
+                  self.assertRaisesRegex(type(error), str(error))):
                 self.take()
+            self.assertEqual(database.call_count, 1)
         self.assertEqual(list(self.backups.iterdir()), [previous])
 
     def test_cli_accepts_no_arguments_and_prints_only_basename(self):

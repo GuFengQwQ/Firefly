@@ -4,6 +4,7 @@ import http.client
 import json
 from pathlib import Path
 import re
+import socket
 import ssl
 import tempfile
 import time
@@ -11,6 +12,7 @@ import unicodedata
 from urllib.parse import quote, unquote
 
 HOST = "console.gufengqwq.top"
+BACKUP = "blog.gufengqwq.top"
 EXPORT = "/api/public/export"
 ROOT = Path(__file__).resolve().parents[1] / "published"
 TREES = ("posts", "uploads", "gallery", "post-assets")
@@ -27,18 +29,32 @@ DEVICE = re.compile(r"(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)", re.I)
 BLOCKED = ("studio", "endfield", "arknights", "game", "private", "encrypted",
            "明日方舟", "终末地", "游戏")
 UI = {"friends", "ui", "favicon", "effects", "logo", "avatar", "firefly-2026",
+      "desktop", "mobile",
       "desktopwallpaper", "mobilewallpaper"}
 
 
-def download(path, mime, limit):
-    # HTTPSConnection verifies this host, ignores proxy settings and never redirects.
-    client = http.client.HTTPSConnection(HOST, timeout=20, context=ssl.create_default_context())
+class ResponseError(OSError):
+    def __init__(self, status):
+        self.status = status
+        super().__init__(f"HTTP {status}")
+
+
+class DownloadError(OSError):
+    """Safe to display in Actions. Contains no remote headers, bodies or filenames."""
+
+
+def download(path, mime, limit, *, host=HOST):
+    # Use the chosen host for TCP, SNI, certificate verification and Host.
+    # HTTPSConnection ignores proxy settings and never follows redirects.
+    if host not in (HOST, BACKUP):
+        raise ValueError("Unknown public export host")
+    client = http.client.HTTPSConnection(host, timeout=15, context=ssl.create_default_context())
     deadline = time.monotonic() + 90
     try:
         client.request("GET", path, headers={"Accept": mime, "Accept-Encoding": "identity"})
         response = client.getresponse()
         if response.status != 200:
-            raise OSError(f"Public export returned HTTP {response.status}")
+            raise ResponseError(response.status)
         if (response.getheader("Content-Type", "").partition(";")[0].strip().lower() != mime
                 or response.getheader("Content-Encoding", "identity").lower() != "identity"):
             raise ValueError("Unexpected response type")
@@ -52,10 +68,55 @@ def download(path, mime, limit):
                 raise ValueError("Download limit exceeded")
             data.extend(chunk)
         if size is not None and len(data) != int(size):
-            raise OSError("Incomplete public export")
+            raise http.client.IncompleteRead(b"", int(size) - len(data))
         return bytes(data)
     finally:
         client.close()
+
+
+def reason(error):
+    if isinstance(error, (ResponseError, DownloadError)) or type(error) is ValueError:
+        return str(error)
+    if isinstance(error, socket.gaierror):
+        return f"DNS resolution failed ({error.errno})"
+    if isinstance(error, ssl.SSLCertVerificationError):
+        return f"TLS certificate verification failed ({getattr(error, 'verify_code', '?')})"
+    if isinstance(error, ssl.SSLError):
+        return f"TLS {getattr(error, 'reason', None) or type(error).__name__}"
+    if isinstance(error, OSError) and error.errno is not None:
+        return f"{type(error).__name__} (errno {error.errno})"
+    return type(error).__name__
+
+
+def public_source():
+    # Prefer the host that last worked during this sync, so a DNS outage
+    # doesn't delay every image. Never retry a redirect or validation failure.
+    first, other = HOST, BACKUP
+
+    def fetch(path, mime, limit):
+        nonlocal first, other
+        failures = []
+        resource = "manifest" if path == EXPORT else "image"
+        for host, delay in ((first, 0), (first, 1), (other, 2)):
+            if delay:
+                time.sleep(delay)
+            try:
+                data = download(path, mime, limit, host=host)
+            except (OSError, http.client.HTTPException) as error:
+                failures.append(f"{host}: {reason(error)}")
+                if isinstance(error, ResponseError) and error.status not in (
+                    408, 425, 429, 500, 502, 503, 504
+                ):
+                    break
+            else:
+                if host != first:
+                    first, other = other, first
+                if failures:
+                    print(f"Fetched {resource} from {host} after " + "; ".join(failures))
+                return data
+        raise DownloadError(f"Failed to download {resource}. " + "; ".join(failures))
+
+    return fetch
 
 
 def component(value):
@@ -179,7 +240,9 @@ def commit(stage):
         raise
 
 
-def sync(fetch=download):
+def sync(fetch=None):
+    if fetch is None:
+        fetch = public_source()
     files = manifest(fetch(EXPORT, "application/json", MAX_MANIFEST))
     for folder in [ROOT, *(ROOT / name for name in TREES)]:
         if (folder.is_symlink() or (hasattr(folder, "is_junction") and folder.is_junction())
@@ -207,5 +270,15 @@ def sync(fetch=download):
     print(f"Synced {len(files)} public files ({total} bytes)")
 
 
+def main():
+    try:
+        sync()
+    except Exception as error:
+        message = reason(error).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::error title=Public content sync failed::{message}")
+        return 1
+    return 0
+
+
 if __name__ == "__main__":
-    sync()
+    raise SystemExit(main())

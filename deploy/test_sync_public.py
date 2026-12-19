@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import socket
 import ssl
 import tempfile
 import unittest
@@ -37,7 +38,9 @@ class SyncTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / "published"
         self.enterContext(patch.object(sync, "ROOT", self.root))
-        self.enterContext(redirect_stdout(io.StringIO()))
+        self.log = io.StringIO()
+        self.enterContext(redirect_stdout(self.log))
+        self.sleep = self.enterContext(patch.object(sync.time, "sleep"))
         self.connect = self.enterContext(patch.object(sync.http.client, "HTTPSConnection"))
         self.connect.side_effect = AssertionError("Unexpected network request")
         self.old = self.root / "posts/old.md"
@@ -77,6 +80,7 @@ class SyncTests(unittest.TestCase):
             "/gallery/foo/dir/image.png", "/gallery/private/a.png", "/gallery/friends/a.png",
             "/gallery/%E5%90%8D%E7%89%87/a.webp", "/gallery/潜能插画/a.png",
             "/gallery/STUDIO-cards/a.png", "/post-assets/ENDfield.webp", "/gallery/明日方舟/a.png",
+            "/gallery/desktop/a.png", "/gallery/Mobile/a.webp",
             "/post-assets/aux.png", "/post-assets/a.png?download", "/post-assets/a%00.png",
             "/post-assets/p.svg", "/post-assets/../.git/config", "/post-assets/%ff.png",
         ):
@@ -143,7 +147,7 @@ class SyncTests(unittest.TestCase):
         data = export()
         for status, mime, size in (
             (302, "application/json", len(data)), (200, "text/html", len(data)),
-            (200, "application/json", len(data)+1), (200, "application/json", sync.MAX_MANIFEST+1),
+            (403, "application/json", len(data)), (200, "application/json", sync.MAX_MANIFEST+1),
         ):
             response.status = status
             response.getheader.side_effect = {"Content-Type": mime, "Content-Length": str(size)}.get
@@ -152,12 +156,66 @@ class SyncTests(unittest.TestCase):
                 sync.sync()
             self.assertEqual(self.old.read_bytes(), b"old")
         self.assertEqual(connection.request.call_count, 4)
+        self.sleep.assert_not_called()
         for call in self.connect.call_args_list:
             self.assertEqual(call.args, ("console.gufengqwq.top",))
             self.assertTrue(call.kwargs["context"].check_hostname)
             self.assertEqual(call.kwargs["context"].verify_mode, ssl.CERT_REQUIRED)
         for call in connection.request.call_args_list:
             self.assertEqual(call.args, ("GET", "/api/public/export"))
+
+    def test_retry_then_verified_blog_fallback_reused_for_images(self):
+        self.connect.side_effect = None
+        connection = self.connect.return_value
+        connection.request.side_effect = [socket.gaierror(-3, "lookup"), ssl.SSLEOFError(), None, None]
+        response = connection.getresponse.return_value
+        response.status = 200
+        response.chunked = True
+        response.getheader.side_effect = lambda name, default=None: (
+            connection.request.call_args.kwargs["headers"]["Accept"]
+            if name == "Content-Type" else default
+        )
+        response.read1.side_effect = [export(images=[UPLOAD]), b"", WEBP, b""]
+        sync.sync()
+        self.assertEqual((self.root / UPLOAD[1:]).read_bytes(), WEBP)
+        self.assertEqual([c.args[0] for c in self.connect.call_args_list], [
+            "console.gufengqwq.top", "console.gufengqwq.top",
+            "blog.gufengqwq.top", "blog.gufengqwq.top",
+        ])
+        for call in self.connect.call_args_list:
+            context = call.kwargs["context"]
+            self.assertTrue(context.check_hostname)
+            self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [1, 2])
+        self.assertEqual(connection.close.call_count, 4)
+
+    def test_retry_truncated_response_and_report_failure_without_remote_content(self):
+        self.connect.side_effect = None
+        response = self.connect.return_value.getresponse.return_value
+        response.status = 200
+        response.chunked = False
+        data = export()
+        response.getheader.side_effect = {
+            "Content-Type": "application/json", "Content-Length": str(len(data)),
+        }.get
+        response.read1.side_effect = [data[:-2], b"", data, b""]
+        sync.sync()
+        self.assertEqual(self.connect.call_count, 2)
+        self.assertFalse(self.old.exists())
+
+        self.old.parent.mkdir()
+        self.old.write_bytes(b"old")
+        response.status = 503
+        self.assertEqual(sync.main(), 1)
+        output = self.log.getvalue()
+        self.assertIn("::error title=Public content sync failed::", output)
+        self.assertIn("console.gufengqwq.top: HTTP 503", output)
+        self.assertIn("blog.gufengqwq.top: HTTP 503", output)
+        self.assertEqual(self.old.read_bytes(), b"old")
+        self.connect.side_effect = ssl.SSLCertVerificationError("untrusted remote text")
+        self.assertEqual(sync.main(), 1)
+        self.assertIn("TLS certificate verification failed", self.log.getvalue())
+        self.assertNotIn("untrusted remote text", self.log.getvalue())
 
     def test_chunked_download_checks_actual_size_without_length_header(self):
         self.connect.side_effect = None

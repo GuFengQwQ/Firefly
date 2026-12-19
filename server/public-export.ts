@@ -34,7 +34,7 @@ const protectedAlbums = new Set(
 		.map((album: GalleryAlbum) => album.id),
 );
 const reserved =
-	/名片|潜能|^(?:studio|endfield|arknights|game|明日方舟|终末地|游戏|private|encrypted|friends$|ui$|firefly-2026$|avatar$|logo$|effects$|favicon$|(?:mobile|desktop)wallpaper$)/i;
+	/名片|潜能|^(?:studio|endfield|arknights|game|明日方舟|终末地|游戏|private|encrypted|friends$|ui$|firefly-2026$|avatar$|logo$|effects$|favicon$|(?:mobile|desktop)(?:wallpaper)?$)/i;
 const upload = /^([a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})\.webp$/;
 
 function safePart(part: string) {

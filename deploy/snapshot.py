@@ -24,6 +24,10 @@ UUID = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
 UPLOAD = re.compile(UUID + r"\.(?:bin|(?:thumb\.)?webp)")
 
 
+class MissingMedia(ValueError):
+    """A file referenced by the saved media table vanished from its expected path."""
+
+
 @contextmanager
 def directory(path):
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -143,37 +147,46 @@ def populate(data, stage, previous):
                 if not stat.S_ISDIR(os.stat(folder, dir_fd=fd, follow_symlinks=False).st_mode):
                     raise ValueError("linked data directory")
             for name in names:
+                path = relative / name
+                upload = top == "uploads" and UPLOAD.fullmatch(name)
+                expected = required.get(name) if upload else None
+                needed = expected is not None and path in (Path("uploads", name), expected[0])
                 try:
                     info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-                except FileNotFoundError:
+                except FileNotFoundError as error:
+                    if needed:
+                        raise MissingMedia("missing media file or thumbnail") from error
                     # An upload may finish between directory listing and stat.
-                    if name.endswith(".part") or (top == "uploads" and UPLOAD.fullmatch(name)
-                                                  and name not in required):
+                    if name.endswith(".part") or upload:
                         continue
                     raise
                 if not stat.S_ISREG(info.st_mode):
                     raise ValueError("linked or special data file")
                 if name.endswith(".part"):
                     continue
-                path = relative / name
-                if top == "uploads" and UPLOAD.fullmatch(name):
+                if upload:
                     # Sharp writes directly to final UUID paths before INSERT.
                     # A file absent from our database snapshot may be incomplete.
-                    expected = required.get(name)
-                    if expected is None or path not in (Path("uploads", name), expected[0]):
+                    if not needed:
                         continue
                     if not info.st_size or expected[1] not in (None, info.st_size):
                         raise ValueError("media size does not match database")
                     del required[name]
                 flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-                with os.fdopen(os.open(name, flags, dir_fd=fd), "rb") as source:
+                try:
+                    handle = os.open(name, flags, dir_fd=fd)
+                except FileNotFoundError as error:
+                    if needed:
+                        raise MissingMedia("missing media file or thumbnail") from error
+                    raise
+                with os.fdopen(handle, "rb") as source:
                     opened = os.fstat(source.fileno())
                     if not os.path.samestat(info, opened) or opened.st_size != info.st_size:
                         raise RuntimeError("asset replaced during snapshot")
                     files[path.as_posix()] = copy_asset(
                         source, stage / path, previous / path if previous else None)
     if required:
-        raise ValueError("missing media file or thumbnail")
+        raise MissingMedia("missing media file or thumbnail")
     manifest = {"version": 1, "files": files, "directories": sorted(directories)}
     path = stage / "manifest.json"
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
@@ -205,14 +218,21 @@ def snapshot(data, backups):
         target = backups / name
         if target.exists():
             raise FileExistsError("duplicate snapshot name")
-        stage = Path(tempfile.mkdtemp(prefix=".pending-", dir=backups))
-        try:
-            populate(data, stage, history[0] if history else None)
-            stage.rename(target)
-            os.fsync(lock)
-        finally:
-            if stage.exists():
-                shutil.rmtree(stage)
+        # A move or delete can commit after the DB copy but before we open
+        # its files. Restart once with a fresh database, never mix generations.
+        for attempt in range(2):
+            stage = Path(tempfile.mkdtemp(prefix=".pending-", dir=backups))
+            try:
+                populate(data, stage, history[0] if history else None)
+                stage.rename(target)
+                os.fsync(lock)
+                break
+            except MissingMedia:
+                if attempt:
+                    raise
+            finally:
+                if stage.exists():
+                    shutil.rmtree(stage)
         for expired in history[KEEP - 1:]:
             shutil.rmtree(expired)
         os.fsync(lock)
