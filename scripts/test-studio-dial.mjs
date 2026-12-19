@@ -603,6 +603,49 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			);
 			await expect(body.locator(".settings-panel")).toHaveCSS("padding", "0px");
 			await checkSettingsDrag(page, body);
+			await body.getByRole("tab", { name: "首页与公告" }).click();
+			for (const [label, folder, n] of [
+				["桌面端", "DesktopWallpaper", 6],
+				["移动端", "MobileWallpaper", 7],
+			]) {
+				const field = body.getByRole("textbox", {
+					name: `${label}壁纸`,
+					exact: true,
+				});
+				const before = await field.inputValue();
+				assert.equal(before.split("\n").length, n);
+				const show = body.getByRole("button", {
+					name: `从图库选择${label}壁纸`,
+				});
+				await show.click();
+				const choices = page.getByRole("dialog", {
+					name: `选择${label}壁纸`,
+				});
+				await expect(
+					choices.locator(".folder[aria-pressed=true]"),
+				).toHaveAttribute("title", folder);
+				await expect(
+					choices.locator(".toggle-choice[aria-pressed=true]"),
+				).toHaveCount(n);
+				await choices.locator(".toggle-choice").first().click();
+				await choices.locator(".folder[title=名片]").click();
+				await choices.locator(".toggle-choice").first().click();
+				await choices.getByRole("button", { name: /确认选择/ }).click();
+				const after = await field.inputValue();
+				assert.equal(after.split("\n").length, n);
+				assert.ok(!after.includes(before.split("\n")[0]));
+				assert.ok(decodeURIComponent(after).includes("/gallery/名片/"));
+				await show.click();
+				await expect(
+					choices.locator(".toggle-choice[aria-pressed=true]"),
+				).toHaveCount(n - 1);
+				await choices
+					.getByRole("button", { name: "清空", exact: true })
+					.click();
+				await choices.getByRole("button", { name: "关闭图库" }).click();
+				await expect(field).toHaveValue(after);
+			}
+			await body.getByRole("button", { name: "撤销更改" }).click();
 			await body.getByRole("tab", { name: "后台外观" }).click();
 			await expect(body.getByLabel("动画清晰度")).toBeVisible();
 			await body.getByRole("button", { name: "选择个人名片" }).click();

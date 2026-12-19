@@ -9,6 +9,7 @@ interface Artwork {
 	author?: string;
 	description?: string;
 	download?: string;
+	chosen?: boolean;
 }
 
 let { items, index, onclose, onselect, selectLabel = "使用图片" }: {
@@ -263,7 +264,7 @@ onMount(() => {
 								onclick={flip}></button>
 							{#if onselect}
 								<button type="button" class="choose" data-sound="confirm" disabled={!ready}
-									onclick={choose}>{selectLabel}</button>
+									onclick={choose}>{item.chosen === undefined ? selectLabel : item.chosen ? "取消选择" : "选择壁纸"}</button>
 							{/if}
 						</div>
 					{/if}

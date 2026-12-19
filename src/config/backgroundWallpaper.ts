@@ -1,5 +1,26 @@
 import type { BackgroundWallpaperConfig } from "@/types/backgroundWallpaper";
 
+// 静态来源同时供主题、管理端和图库使用，不能依赖运行中的站点设置。
+export const themeWallpapers = {
+	desktop: [
+		"assets/images/DesktopWallpaper/d1.webp",
+		"assets/images/DesktopWallpaper/d2.webp",
+		"assets/images/DesktopWallpaper/d3.webp",
+		"assets/images/DesktopWallpaper/d4.webp",
+		"assets/images/DesktopWallpaper/d5.webp",
+		"assets/images/DesktopWallpaper/d6.webp",
+	],
+	mobile: [
+		"assets/images/MobileWallpaper/m1.webp",
+		"assets/images/MobileWallpaper/m2.webp",
+		"assets/images/MobileWallpaper/m3.webp",
+		"assets/images/MobileWallpaper/m4.webp",
+		"assets/images/MobileWallpaper/m5.webp",
+		"assets/images/MobileWallpaper/m6.webp",
+		"assets/images/MobileWallpaper/m7.webp",
+	],
+} as const;
+
 export const backgroundWallpaper: BackgroundWallpaperConfig = {
 	// 壁纸模式："banner" 横幅壁纸，"fullscreen" 全屏壁纸，"overlay" 覆盖透明，"none" 纯色背景无壁纸
 	mode: "fullscreen",
@@ -40,32 +61,13 @@ export const backgroundWallpaper: BackgroundWallpaperConfig = {
 		// desktop: "assets/images/DesktopWallpaper/d1.avif",
 		get desktop() {
 			const value = globalThis.__firefly?.settings().desktopWallpaper;
-			return value
-				? value.split("\n")
-				: [
-						"assets/images/DesktopWallpaper/d1.webp",
-						"assets/images/DesktopWallpaper/d2.webp",
-						"assets/images/DesktopWallpaper/d3.webp",
-						"assets/images/DesktopWallpaper/d4.webp",
-						"assets/images/DesktopWallpaper/d5.webp",
-						"assets/images/DesktopWallpaper/d6.webp",
-					];
+			return value ? value.split("\n") : [...themeWallpapers.desktop];
 		},
 		// 移动背景图片（支持单张或多张随机）
 		// mobile: "assets/images/MobileWallpaper/m1.avif",
 		get mobile() {
 			const value = globalThis.__firefly?.settings().mobileWallpaper;
-			return value
-				? value.split("\n")
-				: [
-						"assets/images/MobileWallpaper/m1.webp",
-						"assets/images/MobileWallpaper/m2.webp",
-						"assets/images/MobileWallpaper/m3.webp",
-						"assets/images/MobileWallpaper/m4.webp",
-						"assets/images/MobileWallpaper/m5.webp",
-						"assets/images/MobileWallpaper/m6.webp",
-						"assets/images/MobileWallpaper/m7.webp",
-					];
+			return value ? value.split("\n") : [...themeWallpapers.mobile];
 		},
 		// 背景视频播放地址
 		// 支持单个视频路径（字符串）或多个视频循环（数组，参考上面壁纸配置）

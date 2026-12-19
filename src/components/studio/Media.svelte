@@ -2,6 +2,7 @@
 import {
 	ArrowUp,
 	ArrowUpRight,
+	Check,
 	ChevronDown,
 	Clipboard,
 	Download,
@@ -42,7 +43,13 @@ const {
 	mode,
 	initialFolder,
 	onPick,
-}: { mode: MediaKind; initialFolder?: string; onPick?: (item: FileMedia) => void } = $props();
+	selection,
+}: {
+	mode: MediaKind;
+	initialFolder?: string;
+	onPick?: (item: FileMedia) => void;
+	selection?: (url: string) => number | undefined;
+} = $props();
 let library = $state<MediaKind>("images");
 const images = $derived(library === "images");
 const accept = $derived(
@@ -464,6 +471,7 @@ function artwork(item: FileMedia) {
 		name: parts[2] || label,
 		detail: parts.length >= 3 ? parts.slice(0,2).join(" · ") : item.folder,
 		description: item.description,
+		chosen: selection ? !!selection(item.url) : undefined,
 		download: item.name,
 	};
 }
@@ -617,7 +625,9 @@ function artwork(item: FileMedia) {
 						</button>
 					{/each}
 					{#each items as item (item.id)}
-						<article class="asset panel">
+						{@const number = selection?.(item.url)}
+						<article class="asset panel" class:chosen={!!number}>
+							{#if number}<span class="pick-count" aria-hidden="true">{number}</span>{/if}
 							<button type="button" class="open" aria-label={"预览 " + item.name} onclick={() => preview(item)}>
 								{#if item.thumb}
 									<img src={item.thumb} loading="lazy" alt={item.name} />
@@ -639,6 +649,11 @@ function artwork(item: FileMedia) {
 									{#if canImport(item)}
 										<button type="button" class="btn primary" onclick={() => useFile(item)}><Plus size={16}/>{onPick ? "转存并选择" : "转存"}</button>
 									{/if}
+								{:else if onPick && selection}
+									<button type="button" class="btn primary toggle-choice" aria-pressed={!!number}
+										aria-label={"选择 " + item.name} onclick={() => onPick(item)}>
+										{#if number}<Check size={16}/>已选中{:else}<Plus size={16}/>选择{/if}
+									</button>
 								{:else if onPick}
 									<button type="button" class="btn primary" onclick={() => onPick(item)}><Plus size={16} />选择</button>
 								{:else}
@@ -833,6 +848,10 @@ function artwork(item: FileMedia) {
 	.errors { color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(234px, 100%), 1fr)); gap: 14px; }
 	.asset { overflow: hidden; padding: 0; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+	.library .grid .asset.chosen { position:relative; outline:2px solid var(--accent); outline-offset:-2px; }
+	.pick-count { position:absolute; inset:8px 8px auto auto; pointer-events:none; font:700 14px/1 Consolas,monospace; min-width:28px; padding:7px; text-align:center; background:var(--accent);color:var(--on-accent); box-shadow:0 1px 5px #0004; }
+	.library .grid .asset.chosen .media-actions .toggle-choice[aria-pressed=true] { background:var(--accent);color:var(--on-accent); }
+	:global(html[data-device="mobile"]) .pick-count { border-radius:50%; }
 	.open { display: grid; width: 100%; padding: 0; }
 	.open img { width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: var(--soft); }
 	.meta { display: grid; gap: 5px; min-width: 0; padding: 14px; }

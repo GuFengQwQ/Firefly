@@ -3,7 +3,10 @@ import { cpus, freemem, platform, totalmem } from "node:os";
 import type { StatementSync } from "node:sqlite";
 import type { Settings, Status } from "../src/components/studio/client.ts";
 import { announcementConfig } from "../src/config/announcementConfig.ts";
-import { backgroundWallpaper } from "../src/config/backgroundWallpaper.ts";
+import {
+	backgroundWallpaper,
+	themeWallpapers,
+} from "../src/config/backgroundWallpaper.ts";
 import { coverImageConfig } from "../src/config/coverImageConfig.ts";
 import { friendsPageConfig } from "../src/config/friendsConfig.ts";
 import { licenseConfig } from "../src/config/licenseConfig.ts";
@@ -92,6 +95,31 @@ export const defaultSettings: Readonly<Settings> = Object.freeze({
 	imageMaxEdge: 2400,
 	imageQuality: 84,
 });
+
+// 管理端显示可预览的图库地址。数据库和 SSR 仍用空字符串表示跟随主题。
+function galleryPaths(paths: readonly string[]) {
+	const prefix = "assets/images/";
+	return paths
+		.map((path) =>
+			path.startsWith(prefix)
+				? `/gallery/${path.slice(prefix.length).split("/").map(encodeURIComponent).join("/")}`
+				: path,
+		)
+		.join("\n");
+}
+
+const themePaths = {
+	desktopWallpaper: galleryPaths(themeWallpapers.desktop),
+	mobileWallpaper: galleryPaths(themeWallpapers.mobile),
+};
+
+function adminSettings(settings: Settings): Settings {
+	return {
+		...settings,
+		desktopWallpaper: settings.desktopWallpaper || themePaths.desktopWallpaper,
+		mobileWallpaper: settings.mobileWallpaper || themePaths.mobileWallpaper,
+	};
+}
 
 function safeLink(value: string) {
 	// 只允许站内绝对路径或 HTTPS，明确排除浏览器会归一为跨站链接的斜杠组合。
@@ -263,15 +291,22 @@ export function installSettings({
 	let current = row
 		? validate(defaultSettings, JSON.parse(String(row.value)))
 		: defaultSettings;
-	admin.get("/settings", (_req, res) => res.json(current));
-	admin.get("/settings/defaults", (_req, res) => res.json(defaultSettings));
+	admin.get("/settings", (_req, res) => res.json(adminSettings(current)));
+	admin.get("/settings/defaults", (_req, res) =>
+		res.json(adminSettings(defaultSettings)),
+	);
 	admin.put("/settings", (req, res) => {
 		const next = validate(current, req.body);
+		// 回传默认列表时仍跟随主题。未修改的显式配置维持原样。
+		for (const key of ["desktopWallpaper", "mobileWallpaper"] as const) {
+			if (next[key] !== current[key] && next[key] === themePaths[key])
+				next[key] = "";
+		}
 		db.prepare("INSERT OR REPLACE INTO settings (id, value) VALUES(1,?)").run(
 			JSON.stringify(next),
 		);
 		current = next;
-		res.json(current);
+		res.json(adminSettings(current));
 	});
 
 	function cpuTimes() {

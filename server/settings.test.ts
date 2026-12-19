@@ -4,7 +4,10 @@ import { DatabaseSync } from "node:sqlite";
 import { type TestContext, test } from "node:test";
 import express, { type ErrorRequestHandler } from "express";
 import { announcementConfig } from "../src/config/announcementConfig.ts";
-import { backgroundWallpaper } from "../src/config/backgroundWallpaper.ts";
+import {
+	backgroundWallpaper,
+	themeWallpapers,
+} from "../src/config/backgroundWallpaper.ts";
 import { coverImageConfig } from "../src/config/coverImageConfig.ts";
 import { friendsPageConfig } from "../src/config/friendsConfig.ts";
 import { licenseConfig } from "../src/config/licenseConfig.ts";
@@ -12,8 +15,18 @@ import { profileConfig } from "../src/config/profileConfig.ts";
 import { sidebarLayoutConfig } from "../src/config/sidebarConfig.ts";
 import { siteConfig } from "../src/config/siteConfig.ts";
 import { HttpError } from "./context.ts";
+import { repositoryImages } from "./media-sources.ts";
 import { defaultSettings, installSettings } from "./settings.ts";
 import { installSocial } from "./social.ts";
+
+const themePaths = {
+	desktopWallpaper: themeWallpapers.desktop
+		.map((path) => path.replace("assets/images/", "/gallery/"))
+		.join("\n"),
+	mobileWallpaper: themeWallpapers.mobile
+		.map((path) => path.replace("assets/images/", "/gallery/"))
+		.join("\n"),
+};
 
 async function setup(t: TestContext) {
 	const db = new DatabaseSync(":memory:");
@@ -72,10 +85,10 @@ async function setup(t: TestContext) {
 
 test("legacy settings inherit theme defaults, save only supported keys and survive a restart", async (t) => {
 	const { db, settings, url, put } = await setup(t);
-	assert.deepEqual(
-		await (await fetch(`${url}/defaults`)).json(),
-		defaultSettings,
-	);
+	assert.deepEqual(await (await fetch(`${url}/defaults`)).json(), {
+		...defaultSettings,
+		...themePaths,
+	});
 	assert.equal(settings().title, "Legacy");
 	assert.equal(settings().postsPerPage, defaultSettings.postsPerPage);
 	assert.equal(settings().imageQuality, 70);
@@ -90,11 +103,66 @@ test("legacy settings inherit theme defaults, save only supported keys and survi
 		dataDir: ".",
 	});
 	assert.deepEqual(restored(), settings());
+	assert.deepEqual(await (await fetch(url)).json(), {
+		...restored(),
+		...themePaths,
+	});
+	assert.deepEqual(await (await fetch(`${url}/defaults`)).json(), {
+		...defaultSettings,
+		...themePaths,
+	});
+});
+
+test("admin wallpaper lists round-trip without pinning defaults or hiding unselected images", async (t) => {
+	const { db, settings, url, put } = await setup(t);
+	const initial = await (await fetch(url)).json();
+	assert.deepEqual(initial, { ...settings(), ...themePaths });
+	const src = backgroundWallpaper.src;
+	assert.ok(src && typeof src === "object" && "desktop" in src);
+	assert.deepEqual(src.desktop, themeWallpapers.desktop);
+	assert.deepEqual(src.mobile, themeWallpapers.mobile);
+	assert.deepEqual(await (await put(initial)).json(), initial);
+	assert.equal(settings().desktopWallpaper, "");
+	assert.equal(settings().mobileWallpaper, "");
+
+	const desktop = "/gallery/DesktopWallpaper/d2.webp\n/uploads/custom.webp";
+	const mobile = "https://example.org/m.webp";
+	const selected = { desktopWallpaper: desktop, mobileWallpaper: mobile };
+	assert.deepEqual(await (await put(selected)).json(), {
+		...initial,
+		...selected,
+	});
+	assert.deepEqual(src.desktop, desktop.split("\n"));
+	assert.deepEqual(src.mobile, [mobile]);
+	const images = repositoryImages();
+	for (const list of Object.values(themePaths)) {
+		for (const path of list.split("\n"))
+			assert.ok(images.has(path.slice("/gallery/".length)), path);
+	}
+	assert.deepEqual(await (await fetch(`${url}/defaults`)).json(), {
+		...defaultSettings,
+		...themePaths,
+	});
+	await put({ title: "Only the title" });
+	const restored = installSettings({
+		db,
+		admin: express.Router(),
+		dataDir: ".",
+	});
+	assert.equal(restored().desktopWallpaper, desktop);
+	assert.equal(restored().mobileWallpaper, mobile);
 	assert.deepEqual(await (await fetch(url)).json(), restored());
-	assert.deepEqual(
-		await (await fetch(`${url}/defaults`)).json(),
-		defaultSettings,
-	);
+
+	const cleared = await (await put({ desktopWallpaper: "" })).json();
+	assert.equal(cleared.desktopWallpaper, themePaths.desktopWallpaper);
+	assert.equal(cleared.mobileWallpaper, mobile);
+	assert.deepEqual(src.desktop, themeWallpapers.desktop);
+	assert.deepEqual(src.mobile, [mobile]);
+	await put(themePaths);
+	assert.equal(settings().desktopWallpaper, "");
+	assert.equal(settings().mobileWallpaper, "");
+	assert.equal(settings().title, "Only the title");
+	assert.deepEqual(src.mobile, themeWallpapers.mobile);
 });
 
 test("site, page and comment settings take effect on the next request", async (t) => {

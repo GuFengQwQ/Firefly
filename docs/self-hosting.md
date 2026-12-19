@@ -41,6 +41,14 @@
 
 在 `/etc/gufeng/app.env` 中将 `FIREFLY_ORIGIN` 和 `CONSOLE_ORIGIN` 分别设置为博客和控制台的 HTTPS 地址，另设 `FIREFLY_DATA=/var/lib/gufeng` 和 `FIREFLY_PROXY=1`。应用监听 `127.0.0.1`，端口为 `4321`。管理账号通过 `FIREFLY_USERNAME` 配置，`FIREFLY_PASSWORD` 长度为 14 至 1024 个字符。配置变更后重启 `gufeng-blog.service` 使其生效，原有会话需要重新登录。
 
+## 公开内容同步
+
+每次发布前，工作流通过 HTTPS 读取控制台的 `/api/public/export`。此接口只返回已发布的 Markdown 和正文或封面引用的站内公开图片路径。服务器按文章发布状态查询，排除草稿、受保护相册、历史版本、作者注释和游戏素材目录。请勿在公开正文或代码示例中写入密钥。
+
+[`sync_public.py`](../deploy/sync_public.py) 校验响应来源、路径、文件类型和大小，再更新 `published/`。单张同步图片上限为 99 MiB，清单上限为 32 MiB，一次同步上限为 512 MiB。这些限制只适用于 Git 同步。同步失败时检查工作流日志，修复后重新发布。工作流有变更时将公开副本和测试通过的构建一起推送，源分支和构建分支同时更新。最新的源码版本号以 `.release-sha` 为准。
+
+生产环境中的账号配置保存在受限的 `/etc/gufeng/app.env`。可选的 `FIREFLY_EXTRA_ADMINS` 保存逗号分隔的 `账号:盐:口令验证值`，账号区分大小写。每个账号独立生成 16 字节随机盐，采用 scrypt（N=32768，r=8，p=3）生成 32 字节验证值，两者均以小写十六进制保存。这些账号拥有完整管理权限，并使用同一套登录验证和限流。移除对应记录并重启服务即可撤销授权。
+
 ## 发布时的连接处理
 
 Caddy 和浏览器之间可以复用连接。Caddy 对本机 Node 服务的每个请求单独建立连接，避免发布时仍通过旧连接向正在退出的进程送入新请求。若连接尚未建立，Caddy 每隔 250 毫秒重试一次，最多等待 8 秒。已连接后若传输失败，仅重试 GET 和 HEAD 请求。应用启动超过等待时间时，读者仍可能看到短暂的 502。
@@ -79,6 +87,10 @@ journalctl -t gufeng-activate -n 20 --no-pager
 | 新版本启动后回退 | 检查激活、重启和应用日志，确认回环请求的域名、健康响应和版本号。 |
 
 ## 生产备份和回退
+
+生产机的 `gufeng-reload.service` 在加载新版程序前先运行 [`gufeng-snapshot.service`](../deploy/gufeng-snapshot.service)。该服务以 `gufeng-blog` 身份调用 `/usr/local/lib/gufeng/snapshot.py`，在 `/var/backups/gufeng-studio` 保存最近 7 份快照。目录由 `gufeng-blog` 独占，权限为 `0700`。每份快照包含 SQLite 在线备份、`uploads/`、`post-assets/` 和记录大小与 SHA-256 的 `manifest.json`。服务会检查数据库和已登记的媒体文件，失败时终止本轮重启。
+
+手动运行 `systemctl start gufeng-snapshot.service` 可以建立新快照。通过 `journalctl -u gufeng-snapshot.service` 查看生成的 UTC 目录名。恢复前核对清单中的全部文件，复制到全新的数据目录并保持正确的属主。不要直接使用快照作为工作目录，多份快照之间可能共享相同的附件。请另行保管异地备份和运行配置。
 
 生产环境备份整个 `/var/lib/gufeng`，包括 `studio.sqlite`、可能存在的预写日志和所有附件。选择低峰期，暂停 `gufeng-deploy.timer`，等待进行中的部署结束。停止 `gufeng-blog.service` 后制作一致的副本，完成复制后及时启动应用并恢复定时器。记录当时的提交 SHA，校验备份并加密异地保存。运行配置另行受限保管。
 
