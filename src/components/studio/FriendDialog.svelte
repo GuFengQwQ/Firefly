@@ -1,7 +1,8 @@
 <script lang="ts">
-import { ArrowLeft, ClipboardPaste, Images } from "lucide-svelte";
+import { ArrowLeft, ClipboardPaste, Images, ZoomIn } from "lucide-svelte";
 import { tick } from "svelte";
 import { savedDisplay } from "./appearance";
+import CardArt from "./CardArt.svelte";
 import CardPicker from "./CardPicker.svelte";
 import { api, toast } from "./client";
 import { friendCard } from "./namecards";
@@ -35,9 +36,14 @@ let error = $state("");
 let parseError = $state("");
 let busy = $state(false);
 let picking = $state(false);
+let viewing = $state(false);
 let card = $state("");
-const fallback = $derived(friendCard(editing ?? commentId ?? 0, "", $savedDisplay.friendCard));
-const preview = $derived(friendCard(editing ?? commentId ?? 0, card, $savedDisplay.friendCard));
+const fallback = $derived(
+	friendCard(editing ?? commentId ?? 0, "", $savedDisplay.friendCard),
+);
+const preview = $derived(
+	friendCard(editing ?? commentId ?? 0, card, $savedDisplay.friendCard),
+);
 
 function fill(friend?: Candidate | null) {
 	title = friend?.title ?? "";
@@ -142,7 +148,7 @@ async function save(event: SubmitEvent) {
 					{Array.from(title.trim())[0] || "+"}
 					{#if savedAvatar && imgurl === savedAvatar}
 						{#key savedAvatar}
-							<img src={savedAvatar} alt="" referrerpolicy="no-referrer" onerror={(e)=>e.currentTarget.hidden=true}/>
+							<img src={savedAvatar} alt="" referrerpolicy="no-referrer" onerror={(e)=>e.currentTarget.setAttribute("hidden", "")}/>
 						{/key}
 					{/if}
 				</span>
@@ -154,9 +160,13 @@ async function save(event: SubmitEvent) {
 			</div>
 		{/if}
 		<div class="friend-fields">
-		<button type="button" class="friend-pick" disabled={busy} data-sound="popup-open" onclick={()=>picking=true} aria-label="选择好友名片">
-			<Images size={17}/>好友名片<span>{card ? preview.name : "跟随默认"}</span>更换
-		</button>
+		<div class="card-actions">
+			<button type="button" class="friend-pick" disabled={busy} data-sound="popup-open" onclick={()=>picking=true} aria-label="选择好友名片">
+				<Images size={17}/>好友名片<span>{card ? preview.name : "跟随默认"}</span>更换
+			</button>
+			<button type="button" class="friend-pick zoom" disabled={busy} data-sound="popup-open" onclick={()=>viewing=true}
+				aria-label="预览好友横幅" title="预览好友横幅" aria-haspopup="dialog"><ZoomIn size={18}/></button>
+		</div>
 		{#if commentId}
 			<div class="friend-source">
 				<small class="muted">来自评论 #{commentId}，添加友链不会改变评论的公开状态。</small>
@@ -194,13 +204,18 @@ async function save(event: SubmitEvent) {
 	<CardPicker title="选择好友名片" value={card} reset="" fallback={fallback.id} banner
 		onselectcard={id=>card=id} onclose={()=>picking=false}/>
 {/if}
+{#if viewing}
+	<CardArt card={preview} banner onselectcard={(id: string)=>card=id} onclose={()=>viewing=false}/>
+{/if}
 
 <style>
 	:global(html[data-device="mobile"]) :is(.friend-fields,.friend-editor-scroll) {display:contents}
 	:global(html[data-device="mobile"]) .friend-editor-title {position:sticky;top:-20px;margin-top:-20px;padding-top:20px;padding-bottom:8px;z-index:1;justify-content:flex-start;background:var(--bg)}
 	.editor-back,.friend-pick {display:flex;align-items:center;justify-content:center;gap:.55em;min-height:44px}
-	.friend-pick {grid-column:1/-1;background:var(--soft);padding:.6em 1em;border-radius:var(--radius);font-weight:600}
-	.friend-pick span {margin-left:auto;color:var(--muted);font-weight:400}
+	.card-actions {grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5em}
+	.friend-pick {background:var(--soft);padding:.6em 1em;border-radius:var(--radius);font-weight:600;white-space:nowrap}
+	.friend-pick.zoom {cursor:zoom-in;padding:0;width:max(44px,2.8em)}
+	.friend-pick span {margin-left:auto;color:var(--muted);font-weight:400;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
 	details {
 		background: var(--soft);
 		padding: 12px 16px;

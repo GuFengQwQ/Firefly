@@ -21,6 +21,7 @@ export interface FileMedia {
 	height: number | null;
 	readonly: boolean;
 	markdown: string;
+	description?: string;
 }
 
 export interface MediaListing {
@@ -28,7 +29,14 @@ export interface MediaListing {
 	folder: string;
 	items: FileMedia[];
 	availableBytes?: number;
+	usedBytes?: number;
 	totalBytes?: number;
+}
+
+export interface ProjectListing {
+	path: string;
+	folders: string[];
+	items: FileMedia[];
 }
 
 export const mediaAccept = {

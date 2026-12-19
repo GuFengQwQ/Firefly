@@ -1,0 +1,9 @@
+import { t as createImageAsset } from "./image-asset_Bu9rMUKn.mjs";
+// src/assets/studio-potential/安塔尔·潜能三·潜心.webp
+var 安塔尔·潜能三·潜心_default = createImageAsset({
+	"src": "/_astro/安塔尔·潜能三·潜心.CjCd6Tk5.webp",
+	"width": 2048,
+	"height": 1152,
+	"format": "webp"
+}, "src/assets/studio-potential/安塔尔·潜能三·潜心.webp", false);
+export { 安塔尔·潜能三·潜心_default as default };

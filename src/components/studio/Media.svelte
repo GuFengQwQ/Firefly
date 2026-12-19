@@ -1,5 +1,7 @@
 <script lang="ts">
 import {
+	ArrowUp,
+	ArrowUpRight,
 	ChevronDown,
 	Clipboard,
 	Download,
@@ -15,16 +17,21 @@ import {
 	Link,
 	Plus,
 	Search,
+	FolderSymlink,
+	HardDrive,
 	Trash2,
 	Upload,
 	X,
 } from "lucide-svelte";
 import { tick } from "svelte";
+import ArtViewer from "./ArtViewer.svelte";
 import { api, toast } from "./client";
 import {
 	type FileMedia,
 	type MediaKind,
 	type MediaListing,
+	type ProjectListing,
+	artworkFolders,
 	mediaAccept,
 } from "./media-types";
 import { blogUrl } from "./urls";
@@ -36,17 +43,42 @@ const {
 	initialFolder,
 	onPick,
 }: { mode: MediaKind; initialFolder?: string; onPick?: (item: FileMedia) => void } = $props();
-const images = $derived(mode === "images");
+let library = $state<MediaKind>("images");
+const images = $derived(library === "images");
 const accept = $derived(
 	images ? mediaAccept.images : `${mediaAccept.files},${mediaAccept.text}`,
 );
 let data = $state<MediaListing>({ folders: [], items: [], folder: "" });
+let project = $state.raw<ProjectListing>();
+let shortcuts = $state<string[]>([]);
+let shortcutError = $state("");
+const currentPath = $derived(project ? project.path || "项目根目录" : data.folder);
+const currentName = $derived(currentPath.split("/").at(-1));
+const isRoot = $derived(project?.path === "");
+const other = $derived(images ? "files" : "images");
+const canGoUp = $derived(!isRoot);
+const activeMedia = $derived(project?.items ?? data.items);
 let query = $state("");
-const items = $derived(
-	data.items.filter((item) =>
-		item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-	),
+function matches(name: string) {
+	return name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+}
+const items = $derived(activeMedia.filter((item) => matches(item.name)));
+const children = $derived(
+	(project ? project.folders : data.folders.flatMap(({name}) => {
+		if (!name.startsWith(data.folder + "/")) return [];
+		const child = name.slice(data.folder.length + 1);
+		return child.includes("/") ? [] : [child];
+	})).filter(matches),
 );
+const mounts = $derived(project?.path === "uploads" ? ([library, other] as MediaKind[]).filter(k =>
+	(!onPick || k === mode) && matches(k === "images" ? "images 图片库" : "files 自定义文件")) : []);
+const rootPath = $derived(project ? currentPath : "uploads/" + library + "/" + data.folder);
+let viewer = $state.raw<{ files: FileMedia[]; index: number }>();
+let parent = $state("");
+let publishDialog: HTMLDialogElement;
+let publishItem = $state<FileMedia>();
+let publishTarget = $state("");
+let publishFolders = $state<string[]>([]);
 let listError = $state("");
 let loading = $state(false);
 let uploading = $state("");
@@ -140,7 +172,11 @@ async function load(kind: MediaKind, folder?: string) {
 	listError = query = "";
 	try {
 		const next = await api<MediaListing>(path(kind, folder));
-		if (request === requestId) data = next;
+		if (request === requestId) {
+			data = next;
+			library = kind;
+			project = undefined;
+		}
 	} catch (err) {
 		if (request === requestId) listError = message(err);
 	} finally {
@@ -148,17 +184,82 @@ async function load(kind: MediaKind, folder?: string) {
 	}
 }
 
-function chooseFolder(folder: string) {
+function chooseFolder(folder?: string, kind = library) {
 	if (folderOpen) void toggleFolders(false);
 	failures = [];
-	void load(mode, folder);
+	void load(kind, folder);
+}
+
+async function browse(dir: string) {
+	if (folderOpen) void toggleFolders(false);
+	const request = ++requestId;
+	loading = true;
+	failures = [];
+	listError = query = "";
+	try {
+		let result: ProjectListing;
+		if (dir === "uploads") {
+			result = {path: dir, folders: [], items: []};
+		} else if (dir === "uploads/images" || dir === "uploads/files") {
+			const kind = dir === "uploads/images" ? "images" : "files";
+			const next = await api<MediaListing>(path(kind));
+			if (request !== requestId) return;
+			data = next;
+			library = kind;
+			result = {path: dir, folders: next.folders.map(f=>f.name).filter(n=>!n.includes("/")), items: []};
+		} else {
+			result = await api<ProjectListing>("/media/project?path=" + encodeURIComponent(dir));
+			if (!dir) result.folders.unshift("uploads");
+		}
+		if (request === requestId) project = result;
+	} catch (err) {
+		if (request === requestId) listError = message(err);
+	} finally {
+		if (request === requestId) loading = false;
+	}
+}
+
+function goUp() {
+	const next = currentPath.split("/").slice(0,-1).join("/");
+	if (project) void browse(next);
+	else if (next) chooseFolder(next);
+	else void browse("uploads/" + library);
+}
+
+function goInto(child: string) {
+	if (project?.path === "uploads/" + library) chooseFolder(child);
+	else if (project) void browse([project.path, child].filter(Boolean).join("/"));
+	else chooseFolder(data.folder + "/" + child);
+}
+
+function chooseLink(value: string) {
+	if (value.startsWith("p:")) void browse(value.slice(2));
+	else if (value === "switch") chooseFolder(undefined, other);
+	else chooseFolder(value.slice(2));
+}
+
+async function discover() {
+	shortcutError = "";
+	try {
+		shortcuts = (await api<{paths:string[]}>("/media/shortcuts")).paths;
+	} catch (err) {
+		shortcutError = message(err);
+	}
 }
 
 $effect(() => {
 	data = { folders: [], items: [], folder: "" };
 	failures = [];
 	void load(mode, initialFolder);
+	void discover();
 });
+
+function newDirectory() {
+	folderOpen = false;
+	parent = project ? "" : data.folder;
+	name = error = "";
+	createDialog.showModal();
+}
 
 async function createFolder(event: SubmitEvent) {
 	event.preventDefault();
@@ -168,10 +269,10 @@ async function createFolder(event: SubmitEvent) {
 	try {
 		const result = await api<{ folder: string }>("/media/folders", {
 			method: "POST",
-			body: JSON.stringify({ kind: mode, folder: name.trim() }),
+			body: JSON.stringify({ kind: library, folder: name.trim(), parent: parent || undefined }),
 		});
 		createDialog.close();
-		await load(mode, result.folder);
+		await load(library, result.folder);
 		await tick();
 		if (folderList?.closest(".watch-module")) {
 			const active = folderList.querySelector<HTMLElement>('[aria-pressed="true"]');
@@ -217,8 +318,8 @@ function sendFile(endpoint: string, file: File) {
 
 async function upload(files: File[]) {
 	dragging = false;
-	if (!files.length || uploading || loading || !data.folder) return;
-	const kind = mode;
+	if (!files.length || uploading || loading || !data.folder || project) return;
+	const kind = library;
 	const folder = data.folder;
 	failures = [];
 	let succeeded = 0;
@@ -250,7 +351,7 @@ async function upload(files: File[]) {
 		);
 	else if (succeeded)
 		toast(`已上传 ${succeeded} 个文件到 ${folder}`, "success");
-	if (succeeded && mode === kind) await load(mode, folder);
+	if (succeeded && library === kind) await load(kind, folder);
 }
 
 async function copy(item: FileMedia, markdown: boolean) {
@@ -263,13 +364,20 @@ async function copy(item: FileMedia, markdown: boolean) {
 	}
 }
 
-async function preview(item: FileMedia) {
+async function preview(item: FileMedia, removeOnly = false) {
+	if (!removeOnly && item.kind === "images") {
+		const selectable = item.markdown || canImport(item);
+		const files = items.filter(file => file.kind === "images" &&
+			(!onPick || !!(file.markdown || canImport(file)) === !!selectable));
+		viewer = { files, index: files.findIndex(file => file.id === item.id) };
+		return;
+	}
 	selected = item;
 	error = previewText = "";
-	removing = false;
+	removing = removeOnly;
 	previewDialog.showModal();
 	if (
-		item.kind !== "files" ||
+		removing || item.kind !== "files" ||
 		!mediaAccept.text
 			.split(",")
 			.includes(item.name.slice(item.name.lastIndexOf(".")).toLowerCase())
@@ -278,7 +386,7 @@ async function preview(item: FileMedia) {
 	previewText = "读取中…";
 	try {
 		const result = await api<{ text: string; truncated: boolean }>(
-			`/media/${item.id}/preview`,
+			project ? "/media/project/preview?path=" + encodeURIComponent(item.id) : `/media/${item.id}/preview`,
 		);
 		if (selected?.id === item.id)
 			previewText =
@@ -296,12 +404,68 @@ async function remove(item: FileMedia) {
 		await api(`/media/${item.id}`, { method: "DELETE" });
 		previewDialog.close();
 		toast(`已删除 ${item.name}`, "success");
-		await load(mode, data.folder);
+		await load(library, data.folder);
 	} catch (err) {
 		error = message(err);
 	} finally {
 		saving = false;
 	}
+}
+
+function canImport(item: FileMedia) {
+	if (onPick && item.kind !== mode) return false;
+	const types = item.kind === "images" ? mediaAccept.images : mediaAccept.text + "," + mediaAccept.files;
+	return types.split(",").includes(item.name.slice(item.name.lastIndexOf(".")).toLowerCase());
+}
+
+async function useFile(item: FileMedia) {
+	if (item.markdown) return onPick?.(item);
+	error = publishTarget = "";
+	publishItem = item;
+	publishFolders = [];
+	publishDialog.showModal();
+	try {
+		const listing = item.kind === library ? data : await api<MediaListing>(path(item.kind));
+		if (publishItem?.id !== item.id) return;
+		publishFolders = listing.folders.map(folder => folder.name);
+		publishTarget = listing.folder;
+	} catch (err) {
+		error = message(err);
+	}
+}
+
+async function publish() {
+	if (!publishItem || !publishTarget || saving) return;
+	saving = true;
+	error = "";
+	try {
+		const item = await api<FileMedia>(path(publishItem.kind, publishTarget), {
+			method: "POST",
+			body: JSON.stringify({ source: publishItem.id }),
+		});
+		publishDialog.close();
+		if (onPick) onPick(item);
+		else {
+			toast("已转存到 " + item.folder, "success");
+			chooseFolder(item.folder, item.kind);
+		}
+	} catch (err) {
+		error = message(err);
+	} finally {
+		saving = false;
+	}
+}
+
+function artwork(item: FileMedia) {
+	const label = item.name.replace(/\.[^.]+$/, "");
+	const parts = (item.folder === artworkFolders.potential || item.folder === "src/assets/studio-potential") && item.readonly ? label.split("·") : [];
+	return {
+		src: item.url,
+		name: parts[2] || label,
+		detail: parts.length >= 3 ? parts.slice(0,2).join(" · ") : item.folder,
+		description: item.description,
+		download: item.name,
+	};
 }
 </script>
 
@@ -319,40 +483,58 @@ async function remove(item: FileMedia) {
 		<div class="wiki-top">
 			<div class="wiki-path">
 				<i aria-hidden="true"></i>
-				<strong>{images ? "图片" : "文件"}</strong>
-				<div class="path-current">{data.folder}</div>
+				<strong>{project ? "项目" : images ? "图片" : "文件"}</strong>
+				<div class="path-current" title={rootPath}>{rootPath}</div>
 				<button type="button" class="folder-toggle" bind:this={folderButton}
 					disabled={!!uploading || !data.folders.length} aria-label="选择文件夹" aria-expanded={folderOpen}
 					onclick={() => toggleFolders(!folderOpen)}>
-					<span>{data.folder || "文件夹"}</span><ChevronDown size={16}/>
+					<span>{currentName || "文件夹"}</span><ChevronDown size={16}/>
 				</button>
 			</div>
 			{@render search()}
 		</div>
 	{/if}
-	<nav class="folders panel" bind:this={navigation} class:opened={folderOpen} class:many={data.folders.length > 3} aria-label="媒体文件夹">
+	<nav class="folders panel many" bind:this={navigation} class:opened={folderOpen} aria-label="媒体文件夹">
 		<div class="toolbar">
-			<strong>文件夹 <small>{data.folders.length}</small></strong>
+			<strong>快捷访问</strong>
 			<button type="button" class="btn" disabled={!!uploading} title="新建文件夹" aria-label="新建文件夹"
-				onclick={() => { folderOpen = false; name = error = ""; createDialog.showModal(); }}>
+				onclick={newDirectory}>
 				<FolderPlus size={18} />
 			</button>
 		</div>
-		{#if mobile && data.folders.length > 3}
+		{#if mobile}
 			<label class="folder-picker">
 				<FolderOpen size={18} />
-				<span>{data.folders.length} 个文件夹</span>
-				<select aria-label="选择文件夹" value={data.folder} disabled={!!uploading}
-					onchange={(event) => chooseFolder(event.currentTarget.value)}>
+				<select aria-label="选择文件夹" value={project ? "p:" + project.path : "m:" + data.folder} disabled={!!uploading}
+					onchange={(event) => chooseLink(event.currentTarget.value)}>
+					<option value="p:">项目根目录</option>
+					{#if !onPick}<option value="switch">{images ? "自定义文件" : "图片库"}</option>{/if}
+					{#if project?.path && !shortcuts.includes(project.path)}
+						<option value={"p:" + project.path}>{currentPath}</option>
+					{/if}
+					<optgroup label={images ? "图片库" : "自定义文件"}>
 					{#each data.folders as folder (folder.name)}
-						<option value={folder.name}>{folder.name} · {folder.count}</option>
+						<option value={"m:" + folder.name}>{folder.name} · {folder.count}</option>
 					{/each}
+					</optgroup>
+					<optgroup label="项目目录">
+						{#each shortcuts as dir (dir)}<option value={"p:" + dir}>{dir}</option>{/each}
+					</optgroup>
 				</select>
 			</label>
 		{/if}
 		<div class="folder-links" bind:this={folderList}>
+			<button type="button" class="folder location" aria-pressed={isRoot} disabled={!!uploading} onclick={() => browse("")}>
+				<HardDrive size={18}/><span>项目根目录</span><ArrowUpRight size={16}/>
+			</button>
+			{#if !onPick}
+				<button type="button" class="folder location" disabled={!!uploading} onclick={() => chooseFolder(undefined, other)}>
+					<FolderSymlink size={18}/><span>{images ? "自定义文件" : "图片库"}</span><ArrowUpRight size={16}/>
+				</button>
+			{/if}
+			<div class="directory-label">{images ? "图片库" : "自定义文件"} <small>{data.folders.length}</small></div>
 			{#each data.folders as folder (folder.name)}
-				{@const active = folder.name === data.folder}
+				{@const active = !project && folder.name === data.folder}
 				<button type="button" class="folder" title={folder.name} aria-pressed={active} disabled={!!uploading}
 					onclick={() => chooseFolder(folder.name)}>
 					{#if active}<FolderOpen size={18} />{:else}<Folder size={18} />{/if}
@@ -360,24 +542,41 @@ async function remove(item: FileMedia) {
 					<small>{folder.count}</small>
 				</button>
 			{/each}
+			{#if shortcuts.length || shortcutError}
+				<div class="directory-label">项目目录 <small>{shortcuts.length}</small></div>
+				{#if shortcutError}<button type="button" class="btn" onclick={discover}>重新读取目录</button>{/if}
+				{#each shortcuts as dir (dir)}
+					<button type="button" class="folder source" title={dir} aria-pressed={project?.path === dir}
+						disabled={!!uploading} onclick={() => browse(dir)}>
+						<FolderSymlink size={18}/><span>{dir.split("/").at(-1)}<small>{dir}</small></span>
+					</button>
+				{/each}
+			{/if}
 		</div>
 	</nav>
-	<section class="stack contents" aria-label={images ? "图片列表" : "文件列表"}>
+	<section class="stack contents" aria-label={project ? "项目目录" : images ? "图片列表" : "文件列表"}>
 		{#if listError}
 			<div class="panel stack" role="alert">
 				{listError}
-				<button type="button" class="btn" onclick={() => load(mode)}>重试</button>
+				<button type="button" class="btn" onclick={() => project ? browse(project.path) : load(library)}>返回文件夹</button>
 			</div>
 		{:else if loading || !data.folder}
 			<p class="empty">正在读取文件夹…</p>
 		{:else}
 			<div class="toolbar folder-info">
-				<h2 title={data.folder}>{data.folder} <small class="muted">· {data.items.length} {images ? "张" : "个文件"}</small></h2>
+				{#if canGoUp}
+					<button type="button" class="btn up" aria-label="上一级" disabled={!!uploading} onclick={goUp}><ArrowUp size={17}/></button>
+				{/if}
+				<h2 title={rootPath}>{currentName} <small class="muted">· {project ? "项目浏览" : activeMedia.length + (images ? " 张" : " 个文件")}</small></h2>
 				{#if mobile}{@render search()}{/if}
 			</div>
 			<input hidden type="file" {accept} multiple bind:this={picker}
 				onchange={(e) => { void upload(Array.from(e.currentTarget.files ?? [])); e.currentTarget.value = ""; }} />
-			{#if uploading}
+			{#if project}
+				<button type="button" class="upload return-library" onclick={() => chooseFolder(data.folder)}>
+					<FolderSymlink size={20}/><span>{images ? "图片库" : "自定义文件"}</span>
+				</button>
+			{:else if uploading}
 				<div class="transfer panel">
 					<strong title={uploading}>{uploading}</strong>
 					<small class="muted">
@@ -392,20 +591,31 @@ async function remove(item: FileMedia) {
 				</div>
 			{:else}
 				<button type="button" class="upload" class:dragging
-					aria-label={images ? "上传图片" : "上传文件"} title={`${images ? "上传图片" : "上传文件"} · 可拖入多个文件 · 可用容量 / 总容量 · 上传后持链接即可访问`}
+					aria-label={images ? "上传图片" : "上传文件"}
 					ondragover={(e) => { e.preventDefault(); dragging = true; }}
 					ondragleave={() => { dragging = false; }}
 					ondrop={(e) => { e.preventDefault(); void upload(Array.from(e.dataTransfer?.files ?? [])); }}
 					onclick={() => picker?.click()}>
 					{#if images}<ImagePlus size={25} />{:else}<Upload size={25} />{/if}
-					{#if data.availableBytes != null && data.totalBytes != null}
-						<span class="capacity">{gigabytes(data.availableBytes)}/{gigabytes(data.totalBytes)}</span>
+					{#if data.usedBytes != null && data.totalBytes != null}
+						<span class="capacity">{gigabytes(data.usedBytes)}/{gigabytes(data.totalBytes)}</span>
 					{/if}
 				</button>
 			{/if}
 			{#if failures.length}<div class="errors" role="alert">{failures.join("\n")}</div>{/if}
-			{#if items.length}
-				<div class="grid" class:files={!images} bind:this={fileList}>
+			{#if children.length || mounts.length || items.length}
+				<div class="grid" class:files={!images && !project} bind:this={fileList}>
+					{#each mounts as kind (kind)}
+						<button type="button" class="subfolder" onclick={() => browse("uploads/" + kind)}>
+							<FolderSymlink size={26}/><span>{kind} · {kind === "images" ? "图片库" : "自定义文件"}</span>
+						</button>
+					{/each}
+					{#each children as child (child)}
+						<button type="button" class="subfolder" title={child} onclick={() => goInto(child)}>
+							{#if isRoot && child === "uploads"}<FolderSymlink size={26}/>{:else}<Folder size={26}/>{/if}
+							<span>{child}</span>
+						</button>
+					{/each}
 					{#each items as item (item.id)}
 						<article class="asset panel">
 							<button type="button" class="open" aria-label={"预览 " + item.name} onclick={() => preview(item)}>
@@ -424,7 +634,12 @@ async function remove(item: FileMedia) {
 								</span>
 							</button>
 							<div class="media-actions">
-								{#if onPick}
+								{#if !item.markdown || (onPick && item.kind !== mode)}
+									<a class="btn" href={item.url} download={item.name} aria-label={"下载 " + item.name}><Download size={16}/></a>
+									{#if canImport(item)}
+										<button type="button" class="btn primary" onclick={() => useFile(item)}><Plus size={16}/>{onPick ? "转存并选择" : "转存"}</button>
+									{/if}
+								{:else if onPick}
 									<button type="button" class="btn primary" onclick={() => onPick(item)}><Plus size={16} />选择</button>
 								{:else}
 									<button type="button" class="btn" onclick={() => copy(item, true)} aria-label={"复制 Markdown · " + item.name}>
@@ -435,7 +650,7 @@ async function remove(item: FileMedia) {
 									</button>
 									{#if !item.readonly}
 										<button type="button" class="btn danger" title="删除" aria-label={"删除 " + item.name}
-											onclick={() => { void preview(item); removing = true; }}>
+											onclick={() => preview(item, true)}>
 											<Trash2 size={16} />
 										</button>
 									{/if}
@@ -454,6 +669,14 @@ async function remove(item: FileMedia) {
 <dialog class="media-dialog create silver" bind:this={createDialog} aria-labelledby="folder-label">
 	<form class="stack" onsubmit={createFolder}>
 		<h2 id="folder-label">{images ? "新建图片文件夹" : "新建附件文件夹"}</h2>
+		<label class="field">上级目录
+			<select bind:value={parent}>
+				<option value="">{images ? "图片库" : "自定义文件"} /</option>
+				{#each data.folders as folder (folder.name)}
+					<option value={folder.name}>{folder.name}</option>
+				{/each}
+			</select>
+		</label>
 		<label class="field">文件夹名称
 			<input required maxlength="40" bind:value={name} placeholder={images ? "如 文章配图" : "如 竞赛代码"} />
 		</label>
@@ -463,6 +686,32 @@ async function remove(item: FileMedia) {
 			<button type="submit" class="btn primary" disabled={!name.trim() || saving}>创建</button>
 		</div>
 	</form>
+</dialog>
+
+{#if viewer}
+	{@const files = viewer.files}
+	<ArtViewer items={files.map(artwork)} index={viewer.index} onclose={() => viewer = undefined}
+		onselect={onPick && mode === "images" && (files[0].markdown || canImport(files[0])) ? (index) => void useFile(files[index]) : undefined}/>
+{/if}
+
+<dialog class="media-dialog create silver" bind:this={publishDialog} aria-label="转存项目文件"
+	oncancel={event => { if (saving) event.preventDefault(); }}>
+	{#if publishItem}
+		<div class="stack">
+			<h2>转存到{publishItem.kind === "images" ? "图片库" : "自定义文件"}</h2>
+			<p>将「{publishItem.name}」复制到下方目录。任何持有新链接的人都能访问副本，项目原文件保持不变。</p>
+			<label class="field">目标文件夹
+				<select disabled={saving} bind:value={publishTarget}>
+					{#each publishFolders as folder (folder)}<option value={folder}>{folder}</option>{/each}
+				</select>
+			</label>
+			{#if error}<p class="errors" role="alert">{error}</p>{/if}
+			<div class="media-actions">
+				<button type="button" class="btn" disabled={saving} onclick={() => publishDialog.close()}>取消</button>
+				<button type="button" class="btn primary" disabled={saving || !publishTarget} onclick={publish}>{saving ? "正在转存…" : onPick ? "转存并选择" : "确认转存"}</button>
+			</div>
+		</div>
+	{/if}
 </dialog>
 
 <dialog class="media-dialog silver" bind:this={previewDialog} aria-label="文件预览">
@@ -480,9 +729,7 @@ async function remove(item: FileMedia) {
 					<button type="button" class="btn danger" disabled={saving} onclick={() => remove(item)}>确认删除</button>
 				</div>
 			{:else}
-				{#if item.kind === "images"}
-					<img class="full" src={item.url} alt={item.name} />
-				{:else if previewText}
+				{#if previewText}
 					<pre>{previewText}</pre>
 				{:else}
 					<p class="muted"><FileCode size={32} /> 此格式请下载后查看。</p>
@@ -493,10 +740,14 @@ async function remove(item: FileMedia) {
 				</small>
 				<div class="media-actions">
 					<a class="btn" href={item.url} download><Download size={16} />下载</a>
-					<button type="button" class="btn" onclick={() => copy(item, false)}>复制链接</button>
-					{#if onPick}
+					{#if item.markdown}<button type="button" class="btn" onclick={() => copy(item, false)}>复制链接</button>{/if}
+					{#if !item.markdown}
+						{#if canImport(item)}
+							<button type="button" class="btn primary" onclick={() => { previewDialog.close(); void useFile(item); }}>转存</button>
+						{/if}
+					{:else if onPick && mode === item.kind}
 						<button type="button" class="btn primary" onclick={() => { previewDialog.close(); onPick(item); }}>选择</button>
-					{:else}
+					{:else if !onPick}
 						<button type="button" class="btn primary" onclick={() => copy(item, true)}>复制 Markdown</button>
 					{/if}
 				</div>
@@ -597,7 +848,13 @@ async function remove(item: FileMedia) {
 	.media-dialog { width: min(90vw, 760px); border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 22px; border-radius: var(--radius); }
 	.media-dialog.create { width: min(90vw, 420px); }
 	.media-dialog::backdrop { background: rgb(0 0 0 / 62%); backdrop-filter: blur(5px); }
-	.full { width: 100%; max-height: 56dvh; object-fit: contain; }
+	.subfolder { display:flex; align-items:center; gap:12px; min-width:0; padding:16px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); color:var(--ink); cursor:pointer; font-weight:650; }
+	.subfolder span { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+	.subfolder :global(svg) { flex:none; }
+	.folder-info .up { flex:none; min-width:34px; min-height:34px; padding:6px; }
+	.media-dialog :is(label, select, h2, p) { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+	:global(html[data-device="mobile"]) .folder-info h2 { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+	:global(html[data-device="mobile"]) .folder-info :is(small,.search) { flex-basis:100%; }
 	pre { font-size: 0.9rem; padding: 16px; overflow: auto; max-height: 50dvh; background: var(--soft); }
 	:global(html[data-device="mobile"]) .library { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 	:global(html[data-device="mobile"]) .folders { display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; }

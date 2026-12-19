@@ -1,6 +1,7 @@
 <script lang="ts">
 import { Link2, Link2Off, Moon, RefreshCw, Sun } from "lucide-svelte";
 import { onDestroy, onMount } from "svelte";
+import ArtViewer from "./ArtViewer.svelte";
 import type { PreviewJob, PreviewPost } from "./browser-markdown";
 import { api } from "./client";
 import { DiagramPreview } from "./editor-diagrams";
@@ -34,6 +35,10 @@ let links = $state.raw<PreviewPost[]>();
 let reload = $state(0);
 let dark = $state(false);
 let shellError = $state(false);
+let gallery = $state.raw<{
+	items: { src: string; name: string }[];
+	index: number;
+} | null>(null);
 const syncKey = "firefly:editor:scroll-sync";
 let synced = $state(true);
 const progress = $derived(
@@ -156,6 +161,44 @@ function retry() {
 	reload++;
 }
 
+// The iframe is a separate realm, so avoid instanceof checks against the
+// parent window. Capture image loads to include diagrams rendered later.
+function enablePicture(image: HTMLImageElement) {
+	if (
+		image.tagName !== "IMG" ||
+		!image.naturalWidth ||
+		Math.max(image.width, image.height) <= 36 ||
+		!image.closest(".studio-body") ||
+		image.closest(
+			"a, button, summary, [role=button], [role=link], [usemap], .katex, math, .emoji, spoiler, .spoiler, .expressive-code",
+		)
+	)
+		return;
+	image.dataset.enlarge = "";
+	image.setAttribute("role", "button");
+	image.setAttribute("aria-label", `放大查看${image.alt || "插图"}`);
+	image.tabIndex = 0;
+	image.style.cursor = "zoom-in";
+}
+
+function viewPicture(target: Element) {
+	const image = target.closest<HTMLImageElement>("img[data-enlarge]");
+	if (!image) return false;
+	const pictures = Array.from(
+		image.ownerDocument.querySelectorAll<HTMLImageElement>("img[data-enlarge]"),
+	).filter((item) => item.getClientRects().length && item.naturalWidth);
+	const index = pictures.indexOf(image);
+	if (index < 0) return false;
+	gallery = {
+		index,
+		items: pictures.map((item, i) => ({
+			src: item.currentSrc || item.src,
+			name: item.alt || item.title || `插图 ${i + 1}`,
+		})),
+	};
+	return true;
+}
+
 function onLoad() {
 	const doc = frame.contentDocument;
 	if (!doc?.querySelector(".studio-body")) {
@@ -165,9 +208,15 @@ function onLoad() {
 	}
 	shellError = false;
 	page = doc;
+	doc.addEventListener(
+		"load",
+		(event) => enablePicture(event.target as HTMLImageElement),
+		true,
+	);
 	// Handle the template's tabs from the parent. The frame never runs scripts.
 	doc.addEventListener("click", (event) => {
 		const target = event.target as Element;
+		if (viewPicture(target)) return;
 		if (target.closest("a")) event.preventDefault();
 		const tab = target.closest(".rcg-tab");
 		const group = tab?.closest(".rehype-code-group");
@@ -184,6 +233,13 @@ function onLoad() {
 		});
 	});
 	doc.addEventListener("keydown", (event) => {
+		if (
+			(event.key === "Enter" || event.key === " ") &&
+			viewPicture(event.target as Element)
+		) {
+			event.preventDefault();
+			return;
+		}
 		const button = (event.target as Element).closest<HTMLElement>(".rcg-tab");
 		if (!button?.parentElement) return;
 		const tabs = Array.from(
@@ -202,7 +258,6 @@ function onLoad() {
 		target.focus();
 		target.click();
 	});
-	dark = document.documentElement.dataset.device === "desktop";
 }
 
 $effect(() => {
@@ -222,6 +277,7 @@ $effect(() => {
 		diagramError = message;
 	});
 	root.replaceChildren(content.content);
+	root.querySelectorAll("img").forEach(enablePicture);
 	root.querySelectorAll(".rehype-code-group").forEach((group) => {
 		group.setAttribute("data-rcg-enhanced", "");
 		const tabs = group.querySelectorAll(".rcg-tab");
@@ -238,7 +294,7 @@ $effect(() => {
 
 <div class="preview">
 	<div class="head">
-		<span title="Markdown 在本机浏览器中渲染">{pending ? "渲染中…" : "实时预览"}</span>
+		<span title="Markdown 在本机浏览器中渲染">{pending ? "渲染中…" : "实时预览"}<small aria-hidden="true">PREVIEW</small></span>
 		{#if source}
 			<button type="button" class="sync" aria-pressed={synced} title={synced ? "关闭编辑与预览的同步滚动" : "按编辑区进度同步滚动"} onclick={toggleSync}>
 				{#if synced}<Link2 size={16}/>{:else}<Link2Off size={16}/>{/if}
@@ -258,6 +314,9 @@ $effect(() => {
 		</div>
 	{/if}
 	<iframe title="文章实时预览" src="/studio-preview/" sandbox="allow-same-origin" bind:this={frame} onload={onLoad}></iframe>
+	{#if gallery}
+		<ArtViewer items={gallery.items} index={gallery.index} onclose={() => gallery = null}/>
+	{/if}
 </div>
 
 <style>

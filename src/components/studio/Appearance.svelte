@@ -1,7 +1,15 @@
 <script lang="ts">
-import { Check, ChevronRight, Images, RotateCcw, X } from "lucide-svelte";
+import {
+	Check,
+	ChevronRight,
+	Images,
+	RotateCcw,
+	X,
+	ZoomIn,
+} from "lucide-svelte";
 import { onDestroy, onMount } from "svelte";
 import { get } from "svelte/store";
+import ArtViewer from "./ArtViewer.svelte";
 import {
 	automaticQuality,
 	backdrop,
@@ -13,6 +21,7 @@ import {
 	setLogin,
 	setReduced,
 } from "./appearance";
+import CardArt from "./CardArt.svelte";
 import CardPicker from "./CardPicker.svelte";
 import ConfigSlider from "./ConfigSlider.svelte";
 import ConfigSwitch from "./ConfigSwitch.svelte";
@@ -46,16 +55,20 @@ let friendError = $state(false);
 let target = $state(0);
 let edits = $state<Record<number, string>>({});
 let selector = $state<"profile" | "friend">();
+let viewing = $state<"profile" | "friend" | "wallpaper">();
 const profile = $derived(namecard(draft.profileCard));
 const friend = $derived(friends.find((item) => item.id === target));
-const custom = $derived(friend ? edits[target] ?? friend.card : draft.friendCard);
+const custom = $derived(
+	friend ? (edits[target] ?? friend.card) : draft.friendCard,
+);
 const sample = $derived(friendCard(target, custom, draft.friendCard));
 let current = $derived(login ? $loginChoice : draft);
 let change = $derived(
-	Object.keys(edits).length > 0 || Object.keys(draft).some(
-		(key) =>
-			draft[key as keyof Display] !== $savedDisplay[key as keyof Display],
-	),
+	Object.keys(edits).length > 0 ||
+		Object.keys(draft).some(
+			(key) =>
+				draft[key as keyof Display] !== $savedDisplay[key as keyof Display],
+		),
 );
 let busy = $state(false);
 let picking = $state(false);
@@ -74,8 +87,8 @@ onMount(() => {
 	if (!login) void loadFriends();
 });
 
-function selectCard(id: string) {
-	if (selector === "profile") draft.profileCard = id;
+function selectCard(id: string, kind = selector) {
+	if (kind === "profile") draft.profileCard = id;
 	else if (!friend) draft.friendCard = id;
 	else if (friend.card === id) delete edits[target];
 	else edits[target] = id;
@@ -85,8 +98,7 @@ function choose(part: Partial<LoginDisplay>) {
 	if (login) {
 		sound(part.quality ? "dropdown-close" : "common");
 		setLogin({ ...$loginChoice, ...part });
-	}
-	else Object.assign(draft, part);
+	} else Object.assign(draft, part);
 }
 
 function selectBackground(url: string) {
@@ -180,6 +192,8 @@ onDestroy(() => {
 			<button type="button" data-sound="popup-open" aria-label="选择个人名片" disabled={busy} onclick={()=>selector="profile"}>
 				<img src={profile.image} alt={profile.name} /><ChevronRight size={18}/>
 			</button>
+			<button class="zoom" type="button" aria-label="预览个人名片" title="预览个人名片" aria-haspopup="dialog"
+				data-sound="popup-open" disabled={busy} onclick={()=>viewing="profile"}><ZoomIn size={18}/></button>
 		</div>
 		<div class="config-item card-target">
 			<span>好友名片</span>
@@ -196,10 +210,20 @@ onDestroy(() => {
 			<button type="button" data-sound="popup-open" aria-label="选择好友名片" disabled={busy} onclick={()=>selector="friend"}>
 				<img src={sample.banner} alt={sample.name} /><ChevronRight size={18}/>
 			</button>
+			<button class="zoom" type="button" aria-label="预览好友横幅" title="预览好友横幅" aria-haspopup="dialog"
+				data-sound="popup-open" disabled={busy} onclick={()=>viewing="friend"}><ZoomIn size={18}/></button>
 		</div>
 		<h2 class="config-heading">桌面表盘背景</h2>
 		<div class="config-item background-picker">
-			<span class="sample"><Wallpaper display={draft} preview onerror={()=>failed=true}/></span>
+			{#if draft.wallpaper}
+				<button class="sample" type="button" aria-label="预览表盘背景原图" title="预览表盘背景原图"
+					aria-haspopup="dialog" data-sound="popup-open" onclick={()=>viewing="wallpaper"}>
+					<Wallpaper display={draft} preview onerror={()=>failed=true}/>
+					<span><ZoomIn size={17}/></span>
+				</button>
+			{:else}
+				<span class="sample" aria-hidden="true"></span>
+			{/if}
 			<button class="config-button" type="button" onclick={()=>picking=true}><Images size={15}/>从图库选择</button>
 			{#if draft.wallpaper}<button class="clear" type="button" aria-label="恢复默认背景" title="恢复默认背景" onclick={()=>selectBackground("")}><X size={16}/></button>{/if}
 		</div>
@@ -231,6 +255,12 @@ onDestroy(() => {
 				reset={selector==="profile"?defaults.profileCard:""}
 				fallback={friend ? friendCard(target,"",draft.friendCard).id : ""}
 				banner={selector==="friend"} onselectcard={selectCard} onclose={()=>selector=undefined}/>
+		{/if}
+		{#if viewing === "wallpaper"}
+			<ArtViewer items={[{src:draft.wallpaper,name:"桌面表盘背景"}]} index={0} onclose={()=>viewing=undefined}/>
+		{:else if viewing}
+			<CardArt card={viewing === "profile" ? profile : sample} banner={viewing === "friend"}
+				onselectcard={(id: string)=>selectCard(id,viewing === "profile" ? "profile" : "friend")} onclose={()=>viewing=undefined}/>
 		{/if}
 	{/if}
 </div>
@@ -265,7 +295,13 @@ onDestroy(() => {
 .clear{display:grid;place-items:center;width:29px;height:29px;border-radius:50%;background:var(--soft)}
 .display-actions{position:sticky;bottom:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:9px 4px;background:linear-gradient(90deg,transparent,#1c1c1df7 54%);z-index:1}
 .display-options .config-button{display:inline-flex;gap:5px;align-items:center;justify-content:center}
-.card-selection button{display:flex;align-items:center;justify-content:flex-end;gap:.5em;max-width:52%;min-height:44px}
+.card-selection button:not(.zoom){display:flex;align-items:center;justify-content:flex-end;gap:.5em;max-width:49%;min-height:44px}
+.card-selection .zoom,.background-picker .sample span{display:grid;place-items:center;border-radius:50%;background:#111b;color:white}
+.card-selection .zoom{flex:none;width:2em;height:2em;min-width:30px;min-height:30px;background:var(--soft);color:var(--ink)}
+.card-selection .zoom,.background-picker button.sample{cursor:zoom-in}
+.background-picker .sample span{position:absolute;right:4px;bottom:4px;padding:5px}
+.card-selection .zoom:hover,.background-picker .sample:hover span{background:var(--accent);color:var(--on-accent)}
+:global([data-device=mobile]) .card-selection .zoom{width:44px;height:44px}
 .card-selection img{display:block;min-width:0;width:auto;max-width:calc(100% - 1.6em);max-height:4.2em}
 .card-selection button:hover img{outline:2px solid var(--accent);outline-offset:2px}
 .card-target select{overflow:hidden;text-overflow:ellipsis}

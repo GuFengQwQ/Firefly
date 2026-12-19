@@ -1,7 +1,8 @@
 <script lang="ts">
-import { Check, Images, RotateCcw, Undo2 } from "lucide-svelte";
+import { Check, Images, RotateCcw, Undo2, ZoomIn } from "lucide-svelte";
 import { onMount, tick } from "svelte";
 import Appearance from "./Appearance.svelte";
+import ArtViewer from "./ArtViewer.svelte";
 import ConfigSlider from "./ConfigSlider.svelte";
 import ConfigSwitch from "./ConfigSwitch.svelte";
 import { api, type Settings, toast } from "./client";
@@ -21,6 +22,7 @@ let action = $state<"save" | "reset">();
 let error = $state("");
 let section = $state(0);
 let visitedAppearance = $state(false);
+let wallpapers = $state<{ src: string; name: string }[]>();
 let picture = $state<{
 	key: "avatar" | "desktopWallpaper" | "mobileWallpaper";
 	title: string;
@@ -31,6 +33,26 @@ const edits = $derived(
 	),
 );
 const pending = $derived(edits.flat().length);
+
+function previewWallpapers(value: string, name: string) {
+	const items = [];
+	for (const line of value.split(/\r?\n/)) {
+		const src = line.trim();
+		if (!src) continue;
+		// These are unsaved values. Accept the same URLs as the settings API.
+		if (
+			/[\s\\<>"'\p{Cc}]/u.test(src) ||
+			!/^(?:\/(?!\/)|https:\/\/[^/])/i.test(src) ||
+			!URL.canParse(src, location.origin)
+		)
+			return toast("请填写有效的站内路径或 HTTPS 图片地址", "error");
+		const url = new URL(src, location.origin);
+		if (url.username || url.password)
+			return toast("图片地址不能包含用户名和密码", "error");
+		items.push({ src, name });
+	}
+	if (items.length) wallpapers = items;
+}
 
 function selectImage(url: string) {
 	if (!settings || !picture) return;
@@ -237,10 +259,18 @@ async function save(event: SubmitEvent) {
 										{/if}
 									{/if}
 									{#if imageKey}
-										<button type="button" class="config-button" title="从图库选择" aria-label={`从图库选择${field.title}`}
-											onclick={() => picture = { key: imageKey, title: field.title }}>
-											<Images size={16}/><span>图库</span>
-										</button>
+										<div class="picture-actions">
+											<button type="button" class="config-button" title="从图库选择" aria-label={`从图库选择${field.title}`}
+												onclick={() => picture = { key: imageKey, title: field.title }}>
+												<Images size={16}/><span>图库</span>
+											</button>
+											{#if imageKey !== "avatar" && data[imageKey].trim()}
+												<button type="button" class="picture-preview" aria-label={`预览${field.title}`} title="预览壁纸"
+													aria-haspopup="dialog" data-sound="popup-open" onclick={()=>previewWallpapers(data[imageKey],field.title)}>
+													<ZoomIn size={18}/>
+												</button>
+											{/if}
+										</div>
 									{/if}
 								</div>
 							{/each}
@@ -274,6 +304,9 @@ async function save(event: SubmitEvent) {
 	</form>
 	{#if picture}
 		<ImageLibrary title={`选择${picture.title}`} onSelect={selectImage} onClose={() => picture = undefined}/>
+	{/if}
+	{#if wallpapers}
+		<ArtViewer items={wallpapers} index={0} onclose={()=>wallpapers=undefined}/>
 	{/if}
 	<div class="config-page" role="tabpanel" aria-labelledby={"pref-tab-" + appearance}
 		id={"pref-pane-" + appearance} hidden={section !== appearance}>

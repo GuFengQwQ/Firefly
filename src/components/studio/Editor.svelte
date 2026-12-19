@@ -9,27 +9,21 @@ import {
 	tooltips,
 } from "@codemirror/view";
 import {
-	Bold,
 	Braces,
 	Check,
-	CodeXml,
 	Columns2,
 	Download,
 	ExternalLink,
 	Eye,
 	FileInput,
 	FilePenLine,
-	Heading2,
 	Image,
-	Italic,
-	Link,
 	Paperclip,
 	PenLine,
 	Redo2,
 	Rows2,
 	Save,
 	Send,
-	Sigma,
 	SlidersHorizontal,
 	Undo2,
 	X,
@@ -37,7 +31,7 @@ import {
 import { onMount, tick } from "svelte";
 import { api, type Post, toast } from "./client";
 import EditorPreview from "./EditorPreview.svelte";
-import { createEditor, wrap } from "./editor-code";
+import { createEditor } from "./editor-code";
 import codeStyles from "./editor-code.css?inline";
 import {
 	downloadMarkdown,
@@ -62,7 +56,8 @@ let post = $state<Post>(emptyPost());
 let assetRoot = $state<string>();
 let tags = $state("");
 let seriesOptions = $state<{ id: number; name: string }[]>([]);
-let expanded = $state(false);
+let properties = $state<HTMLDialogElement>();
+let settings = $state<{ data: Post; tags: string } | null>(null);
 let editor = $state.raw<EditorView>();
 let line = $state(1);
 let column = $state(1);
@@ -87,38 +82,18 @@ const words = $derived(post.body.replace(/\s/g, "").length);
 const published = $derived(post.id > 0 && !post.draft);
 const liveSlug = $derived(published && saved ? JSON.parse(saved).slug : "");
 
-const formats = [
-	{ label: "二级标题", icon: Heading2, left: "## ", right: "", sample: "标题" },
-	{
-		label: "加粗 (Ctrl+B)",
-		icon: Bold,
-		left: "**",
-		right: "**",
-		sample: "加粗文字",
-	},
-	{
-		label: "斜体 (Ctrl+I)",
-		icon: Italic,
-		left: "*",
-		right: "*",
-		sample: "斜体文字",
-	},
-	{
-		label: "链接 (Ctrl+K)",
-		icon: Link,
-		left: "[",
-		right: "](https://)",
-		sample: "链接文字",
-	},
-	{ label: "行内公式", icon: Sigma, left: "$", right: "$", sample: "x" },
-	{
-		label: "代码块",
-		icon: CodeXml,
-		left: "```cpp\n",
-		right: "\n```",
-		sample: "代码",
-	},
-];
+async function editSettings() {
+	settings = { data: { ...post }, tags };
+	await tick();
+	properties?.showModal();
+}
+
+function applySettings() {
+	if (!settings) return;
+	post = settings.data;
+	tags = settings.tags;
+	properties?.close();
+}
 
 function message(error: unknown) {
 	return error instanceof Error ? error.message : "操作失败，请重试";
@@ -146,8 +121,8 @@ function mountSource(element: HTMLDivElement) {
 	if (!doc) return element;
 	const style = doc.createElement("style");
 	style.textContent = `
-		html, body { height: 100%; margin: 0; overflow: hidden; color-scheme: dark; }
-		body { container: source / inline-size; scrollbar-color: var(--accent) #15151788; }
+		html, body { height: 100%; margin: 0; overflow: hidden; color-scheme: light; }
+		body { container: source / inline-size; scrollbar-color: #797979 #15151711; }
 		*, *::after, *::before { box-sizing: border-box; }
 		${codeStyles}`;
 	doc.head.append(style);
@@ -302,7 +277,7 @@ function resolveBackup(restore: boolean) {
 }
 
 $effect(() => {
-	if (!expanded) return;
+	if (!settings) return;
 	const request = new AbortController();
 	api<typeof seriesOptions>("/series", { signal: request.signal })
 		.then((items) => {
@@ -391,8 +366,10 @@ async function save(draft: boolean) {
 function shortcut(event: KeyboardEvent) {
 	if (!ready || busy || backup || picker || event.isComposing) return;
 	if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+		if (shell?.querySelector("dialog[open]:not(.article-settings)")) return;
 		event.preventDefault();
 		if (event.view !== window) sound("confirm");
+		if (settings) applySettings();
 		void save(!published);
 	}
 }
@@ -422,7 +399,7 @@ async function receiveFile(file: File) {
 				incoming.published ||= post.published;
 			}
 			applyPost(incoming);
-			expanded = true;
+			await editSettings();
 			toast("已导入 Markdown，请核对设置和图片路径");
 			return;
 		}
@@ -449,7 +426,7 @@ function pick(kind: typeof picker) {
 
 function insertMedia(item: FileMedia) {
 	if (picker === "cover") {
-		post.image = item.url;
+		if (settings) settings.data.image = item.url;
 	} else if (editor) {
 		editor.dispatch(editor.state.replaceSelection(item.markdown), {
 			scrollIntoView: true,
@@ -495,15 +472,18 @@ function complete() {
 
 {#snippet documentActions()}
 	<div class="actions toolbar" inert={Boolean(busy || backup)}>
-		<div class="row">
+		<div class="row transfer">
 			<input hidden bind:this={fileInput} type="file" accept=".md,.markdown" onchange={(event) => {
 				const file = event.currentTarget.files?.[0];
 				event.currentTarget.value = "";
 				if (file) void receiveFile(file);
 			}} />
-			<button class="btn" onclick={() => fileInput?.click()}><FileInput size={17}/>导入 .md</button>
-			<button class="btn" onclick={() => downloadMarkdown(JSON.parse(current))}><Download size={17}/>导出</button>
+			<button class="btn" aria-label="导入 .md" title="导入 Markdown" onclick={() => fileInput?.click()}><FileInput size={18}/></button>
+			<button class="btn" aria-label="导出" title="导出 Markdown" onclick={() => downloadMarkdown(JSON.parse(current))}><Download size={18}/></button>
 		</div>
+		{#if !mobile}
+			<small class="editor-keys"><kbd>/</kbd> 补全语法<span>粘贴或拖入图片</span><kbd>Ctrl+S</kbd> {published ? "更新发布" : "存草稿"}</small>
+		{/if}
 		<div class="row">
 			<button class="btn" onclick={() => save(true)}><Save size={17}/>{published ? "转为草稿" : "存草稿"}</button>
 			<button class="btn primary" onclick={() => save(false)}><Send size={17}/>{published ? "更新发布" : "发布文章"}</button>
@@ -516,7 +496,7 @@ function complete() {
 {:else if !ready}
 	<div class="empty" role="status">正在读取文章…</div>
 {:else}
-	<div class="ff-editor" bind:this={shell} class:meta-open={expanded}>
+	<div class="ff-editor" bind:this={shell}>
 		{#if backup}
 			<div class="panel toolbar recovery">
 				<span>本机有未保存的《{backup.title || "未命名文章"}》{backup.updated !== post.updated ? "，服务器版本已更改，请核对后再保存。" : ""}</span>
@@ -540,50 +520,18 @@ function complete() {
 					{/if}
 				</div>
 				{#if !mobile}{@render modes()}{/if}
-				<button class="btn tune" aria-expanded={expanded} onclick={() => expanded = !expanded}>
-					{#if expanded && !mobile}
-						<Check size={17}/>完成设置
-					{:else}
-						<SlidersHorizontal size={17}/>文章设置
-					{/if}
+				<button class="btn edit-settings" class:tune={!settings} aria-haspopup="dialog" onclick={editSettings}>
+					<SlidersHorizontal size={17}/>文章设置
 				</button>
 			</div>
-			{#if expanded}
-				<div class="post-meta">
-					{#if !mobile}
-						<div class="meta-title">文章设置<small aria-hidden="true">// SETTINGS</small></div>
-					{/if}
-					<label class="field full">摘要<textarea rows="2" bind:value={post.description} placeholder="文章卡片与搜索结果中的简短描述"></textarea></label>
-					<label class="field wide-meta">文章路径<input bind:value={post.slug} maxlength={180} placeholder={mobile ? "留空自动生成，如 infra/caddy" : "留空自动生成"}/></label>
-					<label class="field wide-meta">发布日期<input type="date" value={post.published?.slice(0, 10) ?? ""} onchange={(event) => post.published = event.currentTarget.value}/></label>
-					<label class="field">分类<input bind:value={post.category} placeholder="填写文章分类"/></label>
-					<label class="field">标签<input bind:value={tags} placeholder="用逗号分隔"/></label>
-					<label class="field">系列<input bind:value={post.series} list="post-series" placeholder="选择或输入新系列"/></label>
-					<datalist id="post-series">
-						{#each seriesOptions as item (item.id)}
-							<option value={item.name}></option>
-						{/each}
-					</datalist>
-					<label class="field">系列顺序<input type="number" step="1" bind:value={post.seriesOrder}/></label>
-					<div class="cover">
-						<label class="field">封面<input bind:value={post.image} placeholder={mobile ? "/gallery/…、https://… 或 api" : "图片路径、网址或 api"}/></label>
-						<button class="btn" aria-label="选择封面" title="选择封面" onclick={() => pick("cover")}><Image size={18}/></button>
-					</div>
-					<label class="pin"><input type="checkbox" bind:checked={post.pinned}/>置顶文章</label>
-				</div>
-			{/if}
 			{#if mobile}{@render modes()}{/if}
 			<div class="writing-area" class:split={mode === "split"}>
 				<div class="source-pane" class:offscreen={mode === "preview"}>
 					<div class="tools">
-						{#if !mobile}<b class="source-title" aria-hidden="true">// MARKDOWN</b>{/if}
+						{#if !mobile}<b class="source-title">正文<small aria-hidden="true">MARKDOWN</small></b>{/if}
 						<button title="语法补全 (Ctrl+Space)" aria-label="语法补全" onclick={complete}><Braces size={17}/>语法</button>
 						<button title="插入图片" aria-label="插入图片" onclick={() => pick("images")}><Image size={17}/></button>
 						<button title="插入附件" aria-label="插入附件" onclick={() => pick("files")}><Paperclip size={17}/></button>
-						<span></span>
-						{#each formats as { icon: Icon, label, left, right, sample }}
-							<button title={label} aria-label={label} onclick={() => editor && wrap(editor, left, right, sample)}><Icon size={17}/></button>
-						{/each}
 						<span></span>
 						<button title="撤销" aria-label="撤销" onclick={() => editor && undo(editor)}><Undo2 size={17}/></button>
 						<button title="重做" aria-label="重做" onclick={() => editor && redo(editor)}><Redo2 size={17}/></button>
@@ -627,10 +575,43 @@ function complete() {
 					{#if mode !== "preview"}<span>行 <b>{line}</b>　列 <b>{column}</b></span>{/if}
 					<b>{words.toLocaleString()}</b> 字符
 				</small>
-				<small class="editor-keys"><kbd>/</kbd> 补全语法<span>粘贴或拖入图片</span><kbd>Ctrl+S</kbd> {published ? "更新发布" : "存草稿"}</small>
 			{/if}
 		</div>
 		{#if !mobile}{@render documentActions()}{/if}
+		<dialog class="article-settings" bind:this={properties} aria-label="文章设置" onclose={() => settings = null}>
+			{#if settings}
+				{@const fields = settings}
+				<header>
+					<SlidersHorizontal size={21}/>
+					<h2>文章设置</h2>
+					{#if !mobile}<small aria-hidden="true">ARTICLE SETTINGS</small>{/if}
+					<button class="btn" aria-label="关闭文章设置" onclick={() => properties?.close()}><X size={20}/></button>
+				</header>
+				<div class="post-meta">
+					<label class="field full">摘要<textarea rows="2" bind:value={fields.data.description} placeholder="文章卡片与搜索结果中的简短描述"></textarea></label>
+					<label class="field">文章路径<input bind:value={fields.data.slug} maxlength={180} placeholder="留空自动生成，如 infra/caddy"/></label>
+					<label class="field">发布日期<input type="date" value={fields.data.published?.slice(0, 10) ?? ""} onchange={(event) => fields.data.published = event.currentTarget.value}/></label>
+					<label class="field">分类<input bind:value={fields.data.category} placeholder="填写文章分类"/></label>
+					<label class="field">标签<input bind:value={fields.tags} placeholder="用逗号分隔"/></label>
+					<label class="field">系列<input bind:value={fields.data.series} list="post-series" placeholder="选择或输入新系列"/></label>
+					<datalist id="post-series">
+						{#each seriesOptions as item (item.id)}
+							<option value={item.name}></option>
+						{/each}
+					</datalist>
+					<label class="field">系列顺序<input type="number" step="1" bind:value={fields.data.seriesOrder}/></label>
+					<div class="cover full">
+						<label class="field">封面<input bind:value={fields.data.image} placeholder="图片路径、网址或 api"/></label>
+						<button class="btn" aria-label="选择封面" title="选择封面" onclick={() => pick("cover")}><Image size={18}/></button>
+					</div>
+					<label class="pin full"><input type="checkbox" bind:checked={fields.data.pinned}/>置顶文章</label>
+				</div>
+				<footer>
+					<button class="btn" onclick={() => properties?.close()}>取消</button>
+					<button class="btn primary tune" onclick={applySettings}><Check size={17}/>完成设置</button>
+				</footer>
+			{/if}
+		</dialog>
 		<dialog class="media-picker" bind:this={dialog} onclose={() => { picker = null; }} aria-label="选择媒体">
 			<div class="toolbar">
 				<h3>{picker === "cover" ? "选择封面" : picker === "images" ? "插入图片" : "插入附件"}</h3>

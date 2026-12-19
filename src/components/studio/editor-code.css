@@ -20,15 +20,24 @@
 	.cm-editor .cm-snippetField { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 }
 .watch-module .ff-editor {
+	--ink: #28292a;
+	--muted: #626263;
+	--line: #2222;
+	--code-tone: #3e5364;
 	.cm-editor { font-size: 14px; }
 	.cm-editor.cm-focused { box-shadow: none; }
-	.cm-editor .cm-content { padding: 9px 8px 36px; }
+	.cm-editor .cm-content {
+		--accent: #111;
+		padding: 9px 8px 36px;
+		caret-color: #171717;
+	}
+	.cm-editor .cm-content ::selection { color: #111; background: #ffec7f; }
 	.cm-editor .cm-scroller { line-height: 1.65; }
-	.cm-editor .cm-gutters { color: #9b9c9c; background: #191a1c; }
+	.cm-editor .cm-gutters { color: #69696a; background: #e4e4e280; }
 	.cm-editor :is(.cm-activeLine,.cm-activeLineGutter) { background: transparent; }
-	.cm-editor.cm-focused .cm-activeLine { background: #ffffff0b; }
+	.cm-editor.cm-focused .cm-activeLine { background: #3536340d; }
 	.cm-editor.cm-focused .cm-activeLineGutter { color: var(--carbon); background: var(--accent); }
-	.cm-editor .cm-tooltip { background: var(--carbon); border: 1px solid #ffffff63; }
+	.cm-editor .cm-tooltip { color: #fafafa; background: var(--carbon); border: 1px solid #ffffff63; }
 	.cm-editor .cm-tooltip-autocomplete ul { max-height: 148px; }
 }
 .watch-module.expanded .ff-editor {

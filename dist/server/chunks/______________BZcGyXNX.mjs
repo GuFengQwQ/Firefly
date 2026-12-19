@@ -1,0 +1,9 @@
+import { t as createImageAsset } from "./image-asset_Bu9rMUKn.mjs";
+// src/assets/studio-potential/梨诺·潜能三·晨星眺望之处.webp
+var 梨诺·潜能三·晨星眺望之处_default = createImageAsset({
+	"src": "/_astro/梨诺·潜能三·晨星眺望之处.i1f9ufgG.webp",
+	"width": 2048,
+	"height": 1152,
+	"format": "webp"
+}, "src/assets/studio-potential/梨诺·潜能三·晨星眺望之处.webp", false);
+export { 梨诺·潜能三·晨星眺望之处_default as default };
