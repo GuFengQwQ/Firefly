@@ -450,6 +450,15 @@
 .ef-popup-content p + p {margin-top: .65em}
 .ef-popup-content footer {display: flex; justify-content: flex-end; gap: 16px; margin-top: 24px}
 .ef-popup-content footer.ef-notice-actions {justify-content: space-between}
+.ef-recover {text-align: center}
+.ef-recover img {
+	display: block;
+	width: clamp(88px, min(24cqi, 25dvh), 144px);
+	height: auto;
+	margin: 0 auto 12px;
+}
+.ef-recover p {font-size: .94em; text-wrap: balance}
+.ef-recover footer {justify-content: center}
 .ef-notice-actions a:hover {background-color: #e0e0e0}
 .ef-popup-content footer :is(button, a) {
 	display: flex;

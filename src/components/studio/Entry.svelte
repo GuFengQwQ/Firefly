@@ -4,6 +4,7 @@ import { tick } from "svelte";
 import panorama from "../../assets/studio-entry/Background.webp?url";
 import arrival from "../../assets/studio-entry/bg_loading_default_1.webp?url";
 import loadingIcon from "../../assets/studio-entry/cs_loading_icon.png?url";
+import pig from "../../assets/studio-entry/emoji_u1f416.svg?url";
 import signin from "../../assets/studio-entry/login_btn_logout.png?url";
 import notice from "../../assets/studio-entry/login_btn_notice.png?url";
 import fullscreen from "../../assets/studio-entry/login_btn_qr.png?url";
@@ -332,7 +333,7 @@ $effect(() => {
 				</div>
 			</form>
 		{:else}
-			<div class="ef-popup-content">
+			<div class="ef-popup-content" class:ef-recover={panel === "recover"}>
 				{#if panel === "settings"}
 					<Appearance login />
 					<div class="ef-mix">
@@ -359,7 +360,8 @@ $effect(() => {
 						{/if}
 					</div>
 				{:else if panel === "recover"}
-					<p>站长可以在服务器的环境配置中重置管理密码，重启后台服务后使用新密码登录。</p>
+					<img src={pig} width="128" height="128" alt="🐖" draggable="false" />
+					<p>站长可在服务器上重置管理密码，重启后台服务后生效。</p>
 				{:else}
 					<p>这里是小枫的管理入口，阅读文章和发表评论无需登录，请返回博客</p>
 				{/if}

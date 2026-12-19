@@ -111,8 +111,8 @@
 		border: 1.5px solid #575757;
 		border-radius: 4px;
 	}
-	.wiki-path { flex: 1; padding: 0 .65em; }
-	.wiki-path i, .wiki-path strong::before, .wiki-path strong::after, .search i {
+	.wiki-path { flex: 1; padding: 0 .35em; gap:.4em; }
+	.wiki-path i, .path-root::after, .path-separator, .search i {
 		display:block;
 		content:"";
 		flex:none;
@@ -121,13 +121,27 @@
 		background: currentColor;
 		mask: url("../../assets/studio-wiki/wiki_folder.png") center / contain no-repeat;
 	}
-	.wiki-path strong { display:flex; align-items:center; flex:none; gap:.6em; }
-	.wiki-path strong::before, .wiki-path strong::after {
-		width: .51em;
-		height: .9em;
+	.path-root { display:flex; align-items:center; gap:.56em; height:100%; padding-inline:.27em; }
+	.path-root::after, .path-separator {
+		width:.39em;
+		height:.7em;
+		overflow:hidden;
+		text-indent:-2em;
 		mask-image:url("../../assets/studio-wiki/wiki_arrows.png");
 	}
-	.path-current, .folder-toggle span { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+	/* WikiTopWidget gives parent folders a dark plate and arrow. The current
+	   folder is the last, unboxed name with no trailing arrow. */
+	.path-current button {
+		height:80%;
+		padding-inline:.58em;
+		border-radius:4px;
+		background:#393939;
+		color:white;
+	}
+	.path-current button:hover:enabled { background:#616161; }
+	.path-current button:focus-visible { outline-color:var(--accent); }
+	.path-current strong { color:#393838; font-weight:700; }
+	.wiki-path :is(.path-root,.folder-toggle):hover:enabled { background:#0001; }
 	.folder-toggle { display:none }
 	.search { width:clamp(160px,18cqw,440px); }
 	.search i { position:absolute; left:.5em; width:1.3em; mask-image:url("../../assets/studio-wiki/wiki_magnifying_glass.png"); pointer-events:none; }
@@ -380,17 +394,62 @@
 	.grid .asset:hover .file-icon b { color:#171717; background:#fff100; }
 }
 
+.library .path-current {
+	display:flex;
+	align-items:center;
+	flex:1;
+	gap:.4em;
+	height:100%;
+	min-width:0;
+	overflow-x:auto;
+	overscroll-behavior-x:contain;
+	scrollbar-width:none;
+	&.clippedStart { --fade-left: 1.4em; }
+	&.clippedEnd { --fade-right: 1.4em; }
+	&:is(.clippedStart, .clippedEnd) {
+		mask-image: linear-gradient(to right, transparent, black var(--fade-left, 0px),
+			black calc(100% - var(--fade-right, 0px)), transparent);
+	}
+	button, strong {
+		flex:none;
+		max-width:calc(50% - .7em);
+		overflow:hidden;
+		text-overflow:ellipsis;
+		white-space:nowrap;
+	}
+	strong:only-child { max-width:100%; }
+}
+
+html[data-device="mobile"] .library {
+	.wiki-top { min-width:0; }
+	.wiki-path {
+		display:flex;
+		align-items:center;
+		height:46px;
+		background:var(--soft);
+		border-radius:24px;
+		padding-right:12px;
+		font-size:14px;
+	}
+	.wiki-path button { height:100%; border-radius:24px; color:var(--accent); font-weight:600; }
+	.wiki-path button:focus-visible { outline-offset:-2px; }
+	.wiki-path button:active { background:var(--accent); color:var(--on-accent); }
+	.path-root { width:44px; display:grid; place-items:center; flex:none; }
+	.path-current { gap:.24em; }
+	.path-current button { padding-inline:.35em; }
+	.path-separator { color:var(--muted); }
+}
+
 @container media-library (max-width: 719px) {
 	.watch-module .library.wiki {
-		.path-current { display:none; }
+		.wiki-path { padding-right:0; }
 		.folder-toggle {
-			flex:1;
-			gap:6px;
-			display:flex;
-			align-items:center;
-			justify-content:space-between;
-			min-width:0;
+			flex:none;
+			display:grid;
+			place-items:center;
+			width:32px;
 			height:100%;
+			border-left:1px solid #42424242;
 		}
 		.folder-toggle[aria-expanded=true] svg { transform:rotate(180deg); }
 		.folders.panel {

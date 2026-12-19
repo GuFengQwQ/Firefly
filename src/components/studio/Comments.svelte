@@ -13,9 +13,10 @@ import {
 	Trash2,
 } from "lucide-svelte";
 import { onMount } from "svelte";
+import ArchiveTabs from "./ArchiveTabs.svelte";
+import ArchiveWord from "./ArchiveWord.svelte";
 import { api, toast } from "./client";
 import FriendDialog from "./FriendDialog.svelte";
-import ArchiveWord from "./ArchiveWord.svelte";
 import RemoveDialog from "./RemoveDialog.svelte";
 import {
 	type Comment,
@@ -28,7 +29,7 @@ import "./social.css";
 import "./archive-desk.css";
 
 const mobile = document.documentElement.dataset.device === "mobile";
-const filters = { all: "全部", ...statuses, friend: "友链申请" };
+const filters = Object.entries({ all: "全部", ...statuses, friend: "友链申请" });
 const date = new Intl.DateTimeFormat("zh-CN", {
 	dateStyle: "medium",
 	timeStyle: "short",
@@ -162,7 +163,7 @@ function turnPage(number: number) {
 		</div>
 	</div>
 	<div class="filters" role="group" aria-label="筛选评论">
-		{#each Object.entries(filters) as [key, label]}
+		{#each filters as [key, label]}
 			<button class="btn" class:primary={filter === key} aria-pressed={filter === key} onclick={() => { filter = key; void load(1); }}>
 				{#if key === "friend"}<Link2 size={16} />{/if}{label}
 			</button>
@@ -230,13 +231,12 @@ function turnPage(number: number) {
 {:else}
 <section class="archive-desk mail-desk" aria-label="评论管理">
 	<header class="desk-strip">
-		<div class="desk-tabs" role="group" aria-label="筛选评论">
-			{#each Object.entries(filters) as [key,label]}
-				<button aria-pressed={filter===key} onclick={()=>{filter=key;turnPage(1)}}>
-					{#if key==="friend"}<Link2/>{/if}{label}
-				</button>
-			{/each}
-		</div>
+		<ArchiveTabs label="筛选评论" options={filters} active={filters.findIndex(([key]) => key === filter)}
+			onselect={i => { filter = filters[i][0]; turnPage(1); }}>
+			{#snippet children([key, label])}
+				{#if key === "friend"}<Link2/>{/if}{label}
+			{/snippet}
+		</ArchiveTabs>
 		<label class="desk-query">
 			<Search size={18}/>
 			<input type="search" aria-label="搜索评论" maxlength="120" placeholder="搜索昵称或评论内容" bind:value={query} oninput={search}/>

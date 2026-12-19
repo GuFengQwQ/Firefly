@@ -18,11 +18,12 @@ import {
 } from "lucide-svelte";
 import { onMount } from "svelte";
 import { postPath } from "../../utils/post-path";
+import ArchiveTabs from "./ArchiveTabs.svelte";
+import ArchiveWord from "./ArchiveWord.svelte";
 import ArtViewer from "./ArtViewer.svelte";
 import { api, type Post, toast } from "./client";
 import EditorPreview from "./EditorPreview.svelte";
 import { downloadMarkdown } from "./editor-files";
-import ArchiveWord from "./ArchiveWord.svelte";
 import RemoveDialog from "./RemoveDialog.svelte";
 import SeriesDialog from "./SeriesDialog.svelte";
 import { blogUrl } from "./urls";
@@ -257,13 +258,11 @@ async function restore() {
 {:else}
 <section class="archive-desk post-desk" aria-label="文章档案">
 	<header class="desk-strip">
-		<div class="desk-tabs" role="group" aria-label="筛选文章">
-			{#each tabs as label,i}
-				<button aria-pressed={i===tab} onclick={()=>{tab=i;currentId=undefined}}>
-					{label}<small>{counts[i]}</small>
-				</button>
-			{/each}
-		</div>
+		<ArchiveTabs label="筛选文章" options={tabs} active={tab} onselect={i => { tab = i; currentId = undefined; }}>
+			{#snippet children(label, i)}
+				{label}<small>{counts[i]}</small>
+			{/snippet}
+		</ArchiveTabs>
 		<label class="desk-query">
 			<Search size={18}/>
 			<input type="search" placeholder="搜索标题、路径、分类、标签" aria-label="搜索文章" bind:value={query} oninput={()=>currentId=undefined}/>

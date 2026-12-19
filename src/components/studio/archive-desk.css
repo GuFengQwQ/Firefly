@@ -31,6 +31,18 @@
 	background:linear-gradient(110deg,#353537e8,#252525);
 	border-bottom:1px solid #ffffff3b;
 }
+.desk-filters {display:flex;align-items:center;gap:.8em}
+.desk-key {display:none}
+.watch-module.expanded .desk-key {
+	display:block;
+	flex:none;
+	width:1.45em;
+	border:1px solid #fff6;
+	border-radius:3px;
+	background:#141416;
+	font:500 max(11px,.78em)/1.32 "Console SC","Segoe UI",sans-serif;
+}
+.watch-module .desk-key:is(:hover,:focus-visible) {color:var(--signal);border-color:currentColor}
 .desk-tabs {display:flex;align-items:center;gap:.36em;white-space:nowrap}
 .desk-tabs button,.desk-command,.paper-tools :is(a,button),.index-pages button {
 	display:flex;
@@ -349,6 +361,7 @@
 }
 @container archive (width < 860px) {
 	.desk-strip {gap:.42em}
+	.desk-filters {gap:.42em}
 	.desk-tabs {gap:.25em}
 	.desk-tabs button,.desk-command {padding-inline:.58em;gap:.32em}
 	.desk-tabs svg {display:none}
@@ -385,10 +398,17 @@
 	.index-pages {font-size:.95em}
 	.desk-message {padding:1.1em;gap:.7em}
 }
+@container archive (width < 600px) {
+	.expanded .desk-strip {flex-wrap:wrap}
+	.expanded .desk-filters {width:100%}
+	.expanded .desk-tabs,.expanded .desk-tabs button {flex:1}
+	.expanded .desk-query {max-width:none}
+}
 @container archive (width < 500px) {
 	.desk-strip {flex-wrap:wrap}
-	.desk-tabs {width:100%}
-	.desk-tabs button {flex:1}
+	.desk-filters {width:100%}
+	.desk-tabs,.desk-tabs button {flex:1}
+	.mail-desk .desk-strip .desk-tabs button {padding-inline:.2em}
 	.desk-query {max-width:none}
 	.desk-sheets {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,33fr) minmax(0,67fr)}
 	.desk-index {grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) auto}
