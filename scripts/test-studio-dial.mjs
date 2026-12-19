@@ -525,8 +525,62 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await expect(body.locator(".wiki-path .path-current")).toHaveText(
 				"uploads/files/attachments/竞赛",
 			);
+			const uploaded = page.waitForResponse(
+				(response) =>
+					response.url().includes("/api/admin/media?") &&
+					response.status() === 201,
+			);
+			await body.locator('input[type="file"]').setInputFiles({
+				name: "before.txt",
+				mimeType: "text/plain",
+				buffer: Buffer.from("stable link"),
+			});
+			const asset = await (await uploaded).json();
+			async function action(name, operation) {
+				await body.getByRole("button", { name: `更多操作 ${name}` }).click();
+				await body.getByRole("menuitem", { name: operation }).click();
+			}
+			await action("before.txt", "重命名");
+			const rename = page.getByRole("dialog", { name: "重命名" });
+			await rename.getByLabel("新文件名").fill("after.txt");
+			await rename.getByRole("button", { name: "确认重命名" }).click();
+			await action("after.txt", "移动");
+			const move = page.getByRole("dialog", { name: "移动" });
+			await move.getByLabel("目标文件夹").selectOption("attachments");
+			await move.getByRole("button", { name: "确认移动" }).click();
+			await expect(body.locator(".asset")).toHaveCount(0);
 			await body.getByRole("button", { name: "上一级" }).click();
 			await expect(body.locator(".subfolder")).toHaveText("竞赛");
+			assert.equal(
+				await (await page.request.get(origin + asset.url)).text(),
+				"stable link",
+			);
+			const confirm = page.getByRole("dialog", { name: "删除文件" });
+			const remove = confirm.getByRole("button", { name: "确认删除" });
+			const references = confirm.getByRole("region", { name: "文件引用" });
+			await action("after.txt", "删除");
+			await expect(remove).toBeEnabled();
+			await expect(references).toHaveCount(0);
+			await confirm.getByRole("button", { name: "取消" }).click();
+			async function linkToFile(url) {
+				const saved = await page.request.put(`${origin}/api/admin/settings`, {
+					data: { announcementLink: url, announcementLinkText: "附件" },
+					headers: { Origin: origin },
+				});
+				assert.equal(saved.status(), 200);
+			}
+			await linkToFile(asset.url);
+			await action("after.txt", "删除");
+			await expect(references).toContainText(asset.url);
+			await expect(references).toContainText("公告链接");
+			await confirm.getByRole("button", { name: "取消" }).click();
+			await linkToFile("");
+			await action("after.txt", "删除");
+			await expect(remove).toBeEnabled();
+			await expect(references).toHaveCount(0);
+			await remove.click();
+			await expect(body.locator(".asset")).toHaveCount(0);
+			assert.equal((await page.request.get(origin + asset.url)).status(), 404);
 			await body.getByRole("button", { name: "项目根目录" }).click();
 			await body.locator(".subfolder[title=src]").click();
 			await expect(body.locator(".subfolder[title=assets]")).toBeVisible();
@@ -605,8 +659,8 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await checkSettingsDrag(page, body);
 			await body.getByRole("tab", { name: "首页与公告" }).click();
 			for (const [label, folder, n] of [
-				["桌面端", "DesktopWallpaper", 6],
-				["移动端", "MobileWallpaper", 7],
+				["桌面端", "desktop", 6],
+				["移动端", "mobile", 7],
 			]) {
 				const field = body.getByRole("textbox", {
 					name: `${label}壁纸`,

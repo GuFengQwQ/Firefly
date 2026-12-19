@@ -217,6 +217,17 @@ class SyncTests(unittest.TestCase):
         self.assertIn("TLS certificate verification failed", self.log.getvalue())
         self.assertNotIn("untrusted remote text", self.log.getvalue())
 
+    def test_keep_existing_copy_only_on_a_network_disconnect(self):
+        self.connect.side_effect = [ConnectionResetError(), TimeoutError(),
+                                    sync.http.client.RemoteDisconnected()]
+        self.assertEqual(sync.main(keep_on_disconnect=True), 0)
+        self.assertIn("::warning title=Public mirror unchanged::", self.log.getvalue())
+        for failure in (ssl.SSLCertVerificationError(), sync.ResponseError(403),
+                        ValueError("Invalid image data"), ConnectionResetError()):
+            self.connect.side_effect = failure
+            self.assertEqual(sync.main(keep_on_disconnect=not isinstance(failure, ConnectionResetError)), 1)
+        self.assertEqual(self.old.read_bytes(), b"old")
+
     def test_chunked_download_checks_actual_size_without_length_header(self):
         self.connect.side_effect = None
         connection = self.connect.return_value

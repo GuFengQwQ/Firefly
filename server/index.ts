@@ -92,7 +92,16 @@ const ctx: StudioContext = {
 };
 installAppearance(ctx);
 installSocial(ctx);
-installMedia(ctx);
+const scanWallpapers = installMedia(ctx);
+function checkWallpapers() {
+	try {
+		scanWallpapers();
+	} catch (error) {
+		console.error("Wallpaper scan failed", error);
+	}
+}
+checkWallpapers();
+const wallpaperTimer = setInterval(checkWallpapers, 5 * 60_000).unref();
 const catalog = await installPosts(ctx);
 installPublicExport(ctx);
 installSearch(app, catalog.posts);
@@ -144,6 +153,7 @@ server.setTimeout(120_000);
 for (const signal of ["SIGTERM", "SIGINT"]) {
 	process.once(signal, () =>
 		server.close(() => {
+			clearInterval(wallpaperTimer);
 			db.close();
 			process.exit(0);
 		}),

@@ -295,7 +295,7 @@ async function save(event: SubmitEvent) {
 	{#if picture && settings}
 		{@const field = picture.key}
 		<ImageLibrary title={`选择${picture.title}`}
-			initialFolder={field === "desktopWallpaper" ? "DesktopWallpaper" : field === "mobileWallpaper" ? "MobileWallpaper" : undefined}
+			initialFolder={field === "desktopWallpaper" ? "desktop" : field === "mobileWallpaper" ? "mobile" : undefined}
 			initialSelection={field === "avatar" ? undefined : settings[field]}
 			onSelect={selectImage} onClose={() => picture = undefined}/>
 	{/if}

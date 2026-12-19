@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import socket
 import ssl
+import sys
 import tempfile
 import time
 import unicodedata
@@ -41,6 +42,10 @@ class ResponseError(OSError):
 
 class DownloadError(OSError):
     """Safe to display in Actions. Contains no remote headers, bodies or filenames."""
+
+
+class Disconnected(DownloadError):
+    """Neither configured HTTPS endpoint could be reached."""
 
 
 def download(path, mime, limit, *, host=HOST):
@@ -96,6 +101,7 @@ def public_source():
     def fetch(path, mime, limit):
         nonlocal first, other
         failures = []
+        offline = True
         resource = "manifest" if path == EXPORT else "image"
         for host, delay in ((first, 0), (first, 1), (other, 2)):
             if delay:
@@ -103,6 +109,9 @@ def public_source():
             try:
                 data = download(path, mime, limit, host=host)
             except (OSError, http.client.HTTPException) as error:
+                offline = offline and isinstance(error, (
+                    ConnectionError, TimeoutError, socket.gaierror, ssl.SSLEOFError,
+                ))
                 failures.append(f"{host}: {reason(error)}")
                 if isinstance(error, ResponseError) and error.status not in (
                     408, 425, 429, 500, 502, 503, 504
@@ -114,7 +123,8 @@ def public_source():
                 if failures:
                     print(f"Fetched {resource} from {host} after " + "; ".join(failures))
                 return data
-        raise DownloadError(f"Failed to download {resource}. " + "; ".join(failures))
+        failure = Disconnected if offline else DownloadError
+        raise failure(f"Failed to download {resource}. " + "; ".join(failures))
 
     return fetch
 
@@ -270,15 +280,19 @@ def sync(fetch=None):
     print(f"Synced {len(files)} public files ({total} bytes)")
 
 
-def main():
+def main(keep_on_disconnect=False):
     try:
         sync()
     except Exception as error:
         message = reason(error).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        if keep_on_disconnect and isinstance(error, Disconnected):
+            # commit() has not run. Leave the checked-out mirror unchanged.
+            print(f"::warning title=Public mirror unchanged::{message}")
+            return 0
         print(f"::error title=Public content sync failed::{message}")
         return 1
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:] == ["--keep-on-disconnect"]))

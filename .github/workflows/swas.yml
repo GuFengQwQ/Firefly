@@ -40,7 +40,7 @@ jobs:
       - run: pnpm studio:test
       - run: pnpm studio:smoke
       - name: Sync published Markdown and referenced public images
-        run: python3 -I -B deploy/sync_public.py
+        run: python3 -I -B deploy/sync_public.py --keep-on-disconnect
       - name: Publish the tested Linux build
         env:
           GH_TOKEN: ${{ github.token }}

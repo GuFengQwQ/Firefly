@@ -6,6 +6,7 @@ import {
 	ChevronDown,
 	Clipboard,
 	Download,
+	Ellipsis,
 	FileArchive,
 	FileAudio,
 	FileCode,
@@ -14,12 +15,13 @@ import {
 	Folder,
 	FolderOpen,
 	FolderPlus,
-	ImagePlus,
-	Link,
-	Plus,
-	Search,
 	FolderSymlink,
 	HardDrive,
+	ImagePlus,
+	Link,
+	Pencil,
+	Plus,
+	Search,
 	Trash2,
 	Upload,
 	X,
@@ -35,7 +37,7 @@ import {
 	artworkFolders,
 	mediaAccept,
 } from "./media-types";
-import { blogUrl } from "./urls";
+import { blogOrigin, blogUrl, consoleOrigin } from "./urls";
 import "./media-wiki.css";
 
 const mobile = document.documentElement.dataset.device === "mobile";
@@ -108,7 +110,28 @@ let saving = $state(false);
 let selected = $state<FileMedia>();
 let previewText = $state("");
 let removing = $state(false);
+type Reference = { label: string; url?: string };
+let references = $state.raw<Reference[]>();
+let referenceError = $state("");
+let referenceRequest = 0;
 let requestId = 0;
+let menuId = $state("");
+let menuButton: HTMLButtonElement | undefined;
+let menu = $state<HTMLDivElement>();
+let editDialog: HTMLDialogElement;
+let editItem = $state<FileMedia>();
+let editing = $state<"重命名" | "移动">("重命名");
+let fileName = $state("");
+let destination = $state("");
+const destinations = $derived(data.folders.filter(f => f.name !== data.folder));
+const nextName = $derived.by(() => {
+	const value = fileName.trim();
+	if (!value || !editItem || value.includes(".")) return value;
+	return value + editItem.name.slice(editItem.name.lastIndexOf("."));
+});
+const numbering = $derived(
+	images && !project ? data.folder === "desktop" ? "d7" : data.folder === "mobile" ? "m8" : "" : "",
+);
 
 function gigabytes(bytes: number) {
 	return (bytes / 1024 ** 3).toLocaleString("en-US", {
@@ -138,13 +161,53 @@ async function toggleFolders(open: boolean) {
 	}
 }
 
-function dismissFolders(event: Event) {
-	if (!folderOpen || !(event.target instanceof Node)) return;
+function dismissMenus(event: Event) {
+	if (!(event.target instanceof Node)) return;
+	if (menuId && !menu?.contains(event.target) && !menuButton?.contains(event.target))
+		closeMenu();
+	if (!folderOpen) return;
 	if (!navigation.contains(event.target) && !folderButton?.contains(event.target))
 		folderOpen = false;
 }
 
-function folderKey(event: KeyboardEvent) {
+function closeMenu(restoreFocus = false) {
+	menuId = "";
+	if (restoreFocus) menuButton?.focus({ preventScroll: true });
+	menuButton = undefined;
+}
+
+async function openMenu(item: FileMedia, button: HTMLButtonElement, last = false) {
+	if (menuId === item.id) return closeMenu(true);
+	menuButton = button;
+	menuId = item.id;
+	await tick();
+	if (!menu) return;
+	const buttons = menu.querySelectorAll("button");
+	buttons[last ? buttons.length - 1 : 0]?.focus({ preventScroll: true });
+	menu.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function menuKey(event: KeyboardEvent) {
+	if (menuId && menu) {
+		if (event.key === "Tab" || event.key === "Escape") {
+			if (event.key === "Escape") event.preventDefault();
+			closeMenu(true);
+			return;
+		}
+		const actions = [...menu.querySelectorAll("button")];
+		const active = actions.indexOf(document.activeElement as HTMLButtonElement);
+		let next: number;
+		switch (event.key) {
+			case "Home": next = 0; break;
+			case "End": next = actions.length - 1; break;
+			case "ArrowUp": case "ArrowLeft": next = active - 1; break;
+			case "ArrowDown": case "ArrowRight": next = (active + 1) % actions.length; break;
+			default: return;
+		}
+		event.preventDefault();
+		actions.at(next)?.focus();
+		return;
+	}
 	if (!folderOpen) return;
 	if (event.key === "Escape") {
 		event.preventDefault();
@@ -174,6 +237,7 @@ function path(kind: MediaKind, folder?: string) {
 }
 
 async function load(kind: MediaKind, folder?: string) {
+	closeMenu();
 	const request = ++requestId;
 	loading = true;
 	listError = query = "";
@@ -198,6 +262,7 @@ function chooseFolder(folder?: string, kind = library) {
 }
 
 async function browse(dir: string) {
+	closeMenu();
 	if (folderOpen) void toggleFolders(false);
 	const request = ++requestId;
 	loading = true;
@@ -371,6 +436,29 @@ async function copy(item: FileMedia, markdown: boolean) {
 	}
 }
 
+function referenceUrl(url?: string) {
+	if (!url) return;
+	try {
+		const link = new URL(url, blogOrigin);
+		if (link.origin === blogOrigin || link.origin === consoleOrigin) return link;
+	} catch {
+		// Keep the label even if an old reference no longer has a valid link.
+	}
+}
+
+async function checkReferences(item: FileMedia) {
+	const request = ++referenceRequest;
+	references = undefined;
+	referenceError = "";
+	try {
+		const response = await api<{ references: Reference[] }>(`/media/${item.id}/references`);
+		if (!Array.isArray(response?.references)) throw new Error("无法读取引用信息");
+		if (request === referenceRequest) references = response.references;
+	} catch (err) {
+		if (request === referenceRequest) referenceError = message(err);
+	}
+}
+
 async function preview(item: FileMedia, removeOnly = false) {
 	if (!removeOnly && item.kind === "images") {
 		const selectable = item.markdown || canImport(item);
@@ -383,8 +471,9 @@ async function preview(item: FileMedia, removeOnly = false) {
 	error = previewText = "";
 	removing = removeOnly;
 	previewDialog.showModal();
+	if (removing) return checkReferences(item);
 	if (
-		removing || item.kind !== "files" ||
+		item.kind !== "files" ||
 		!mediaAccept.text
 			.split(",")
 			.includes(item.name.slice(item.name.lastIndexOf(".")).toLowerCase())
@@ -403,8 +492,48 @@ async function preview(item: FileMedia, removeOnly = false) {
 	}
 }
 
+async function manage(item: FileMedia, action: "重命名" | "移动" | "删除") {
+	closeMenu(true);
+	if (project || item.readonly || saving) return;
+	if (action === "删除") return preview(item, true);
+	editing = action;
+	editItem = item;
+	fileName = item.name;
+	destination = error = "";
+	await tick();
+	editDialog.showModal();
+	const input = editDialog.querySelector("input");
+	if (input) {
+		const prefix = numbering ? item.name.match(/^[dm]\d+-/)?.[0].length : 0;
+		input.setSelectionRange(prefix || 0, item.name.lastIndexOf("."));
+	}
+}
+
+async function saveEdit(event: SubmitEvent) {
+	event.preventDefault();
+	const item = editItem;
+	if (!item || project || item.readonly || saving) return;
+	const rename = editing === "重命名";
+	if (rename ? !nextName || nextName === item.name : !destination) return;
+	saving = true;
+	error = "";
+	try {
+		const result = await api<FileMedia>(`/media/${item.id}`, {
+			method: "PATCH",
+			body: JSON.stringify(rename ? { name: nextName } : { folder: destination }),
+		});
+		editDialog.close();
+		toast(rename ? `已重命名为 ${result.name}` : `已移动到 ${result.folder}`, "success");
+		await load(library, data.folder);
+	} catch (err) {
+		error = message(err);
+	} finally {
+		saving = false;
+	}
+}
+
 async function remove(item: FileMedia) {
-	if (saving || item.readonly) return;
+	if (saving || project || item.readonly || !references) return;
 	saving = true;
 	error = "";
 	try {
@@ -477,7 +606,8 @@ function artwork(item: FileMedia) {
 }
 </script>
 
-<svelte:window onpointerdown={dismissFolders} onfocusin={dismissFolders} onkeydowncapture={folderKey} onresize={() => folderOpen = false} />
+<svelte:window onpointerdown={dismissMenus} onfocusin={dismissMenus} onkeydowncapture={menuKey}
+	onresize={() => { folderOpen = false; closeMenu(); }} />
 
 {#snippet search()}
 	<label class="search">
@@ -575,7 +705,11 @@ function artwork(item: FileMedia) {
 				{#if canGoUp}
 					<button type="button" class="btn up" aria-label="上一级" disabled={!!uploading} onclick={goUp}><ArrowUp size={17}/></button>
 				{/if}
-				<h2 title={rootPath}>{currentName} <small class="muted">· {project ? "项目浏览" : activeMedia.length + (images ? " 张" : " 个文件")}</small></h2>
+				<h2 title={rootPath}>{currentName}
+					<small class="muted">· {project ? "项目浏览" : activeMedia.length + (images ? " 张" : " 个文件")}
+						{#if numbering} · 自动编号，如 {numbering}.webp{/if}
+					</small>
+				</h2>
 				{#if mobile}{@render search()}{/if}
 			</div>
 			<input hidden type="file" {accept} multiple bind:this={picker}
@@ -643,7 +777,7 @@ function artwork(item: FileMedia) {
 									</small>
 								</span>
 							</button>
-							<div class="media-actions">
+							<div class="media-actions" class:show-menu={menuId === item.id}>
 								{#if !item.markdown || (onPick && item.kind !== mode)}
 									<a class="btn" href={item.url} download={item.name} aria-label={"下载 " + item.name}><Download size={16}/></a>
 									{#if canImport(item)}
@@ -663,11 +797,27 @@ function artwork(item: FileMedia) {
 									<button type="button" class="btn" title="复制链接" aria-label={"复制链接 · " + item.name} onclick={() => copy(item, false)}>
 										<Link size={16} />
 									</button>
-									{#if !item.readonly}
-										<button type="button" class="btn danger" title="删除" aria-label={"删除 " + item.name}
-											onclick={() => preview(item, true)}>
-											<Trash2 size={16} />
-										</button>
+									{#if !project && !item.readonly}
+										<div class="action-anchor">
+											<button type="button" class="btn more" aria-label={"更多操作 " + item.name}
+												title="更多操作" aria-haspopup="menu" aria-expanded={menuId === item.id}
+												disabled={!!uploading || saving} onclick={e => openMenu(item, e.currentTarget)}
+												onkeydown={e => {
+													if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+													e.preventDefault();
+													void openMenu(item, e.currentTarget, e.key === "ArrowUp");
+												}}>
+												{#if menuId === item.id}<X size={16}/>{:else}<Ellipsis size={18}/>{/if}
+											</button>
+											{#if menuId === item.id}
+												<div class="file-menu" role="menu" aria-label={item.name}
+													aria-orientation={mobile ? "horizontal" : "vertical"} bind:this={menu}>
+													<button type="button" role="menuitem" tabindex="-1" onclick={() => manage(item,"重命名")}><Pencil size={16}/>重命名</button>
+													<button type="button" role="menuitem" tabindex="-1" onclick={() => manage(item,"移动")}><FolderSymlink size={16}/>移动</button>
+													<button type="button" role="menuitem" tabindex="-1" class="delete" onclick={() => manage(item,"删除")}><Trash2 size={16}/>删除</button>
+												</div>
+											{/if}
+										</div>
 									{/if}
 								{/if}
 							</div>
@@ -703,10 +853,48 @@ function artwork(item: FileMedia) {
 	</form>
 </dialog>
 
+<dialog class="media-dialog create silver manage" bind:this={editDialog} aria-label={editing}
+	oncancel={e => { if (saving) e.preventDefault(); }}>
+	{#if editItem}
+		{@const rename = editing === "重命名"}
+		<form class="stack" onsubmit={saveEdit}>
+			<h2>{#if rename}<Pencil size={20}/>{:else}<FolderSymlink size={20}/>{/if}{editing}</h2>
+			<p class="file-path">{editItem.folder} / {editItem.name}</p>
+			{#if rename}
+				<label class="field">新文件名
+					<input required aria-label="新文件名" bind:value={fileName} disabled={saving} autocomplete="off" />
+				</label>
+				{#if numbering}
+					{@const code = editItem.name.match(/^[dm]\d+/)?.[0] || numbering}
+					<p class="muted">系统会保留编号 {code}，例如 {code}-自定义.webp。</p>
+				{/if}
+			{:else if destinations.length}
+				<label class="field">目标文件夹
+					<select required aria-label="目标文件夹" bind:value={destination} disabled={saving}>
+						<option value="" disabled>选择目标文件夹</option>
+						{#each destinations as folder (folder.name)}
+							<option value={folder.name}>{folder.name}</option>
+						{/each}
+					</select>
+				</label>
+			{:else}
+				<p>暂无其他文件夹，请先新建文件夹。</p>
+			{/if}
+			{#if error}<p class="errors" role="alert">{error}</p>{/if}
+			<div class="media-actions">
+				<button type="button" class="btn" disabled={saving} onclick={() => editDialog.close()}>取消</button>
+				<button type="submit" class="btn primary" disabled={saving || (rename ? !nextName || nextName === editItem.name : !destination)}>
+					{saving ? "保存中…" : "确认" + editing}
+				</button>
+			</div>
+		</form>
+	{/if}
+</dialog>
+
 {#if viewer}
 	{@const files = viewer.files}
 	<ArtViewer items={files.map(artwork)} index={viewer.index} onclose={() => viewer = undefined}
-		onselect={onPick && mode === "images" && (files[0].markdown || canImport(files[0])) ? (index) => void useFile(files[index]) : undefined}/>
+		onselect={onPick && mode === "images" && (files[0].markdown || canImport(files[0])) ? (index: number) => void useFile(files[index]) : undefined}/>
 {/if}
 
 <dialog class="media-dialog create silver" bind:this={publishDialog} aria-label="转存项目文件"
@@ -729,19 +917,51 @@ function artwork(item: FileMedia) {
 	{/if}
 </dialog>
 
-<dialog class="media-dialog silver" bind:this={previewDialog} aria-label="文件预览">
+<dialog class="media-dialog silver" bind:this={previewDialog} aria-label={removing ? "删除文件" : "文件预览"}
+	oncancel={e => { if (saving) e.preventDefault(); }} onclose={() => { if (!previewDialog?.open) referenceRequest++; }}>
 	{#if selected}
 		{@const item = selected}
 		<div class="stack">
 			<div class="toolbar">
 				<h2>{item.name}</h2>
-				<button type="button" class="btn" aria-label="关闭预览" onclick={() => previewDialog.close()}><X size={18} /></button>
+				<button type="button" class="btn" disabled={saving} aria-label="关闭预览" onclick={() => previewDialog.close()}><X size={18} /></button>
 			</div>
 			{#if removing}
-				<p>删除后，引用它的文章将无法显示或下载该文件。此操作无法撤销。</p>
+				<p>确定删除此文件吗？此操作无法撤销。</p>
+				{#if referenceError}
+					<div class="toolbar">
+						<p class="errors" role="alert">引用检查失败，{referenceError}</p>
+						<button type="button" class="btn" onclick={() => checkReferences(item)}>重新检查</button>
+					</div>
+				{:else if !references}
+					<p class="muted" role="status">正在检查引用…</p>
+				{:else if references.length}
+					<section class="references" aria-label="文件引用">
+						<strong>删除后，以下 {references.length} 处引用的链接将失效。</strong>
+						<div class="original-url">
+							<code>{blogUrl(item.url)}</code>
+							<button type="button" class="btn" aria-label="复制原链接" onclick={() => copy(item, false)}>
+								<Clipboard size={16}/>复制
+							</button>
+						</div>
+						<ul>
+							{#each references as reference}
+								{@const url = referenceUrl(reference.url)}
+								<li>
+									{#if url}
+										<a href={url.href} target="_blank" rel="noopener noreferrer">{reference.label}<ArrowUpRight size={15}/></a>
+										<small class="muted">{url.origin}<b>{url.href.slice(url.origin.length)}</b></small>
+									{:else}
+										{reference.label}
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
 				<div class="media-actions">
-					<button type="button" class="btn" onclick={() => previewDialog.close()}>取消</button>
-					<button type="button" class="btn danger" disabled={saving} onclick={() => remove(item)}>确认删除</button>
+					<button type="button" class="btn" disabled={saving} onclick={() => previewDialog.close()}>取消</button>
+					<button type="button" class="btn danger" disabled={saving || !references} onclick={() => remove(item)}>确认删除</button>
 				</div>
 			{:else}
 				{#if previewText}
@@ -860,6 +1080,10 @@ function artwork(item: FileMedia) {
 	.asset .media-actions { padding: 0 14px 14px; }
 	.asset .media-actions button { padding-inline: 10px; }
 	.asset .media-actions button:first-child { flex: 1; }
+	.action-anchor { display:flex; position:relative; }
+	.file-menu { display:grid; }
+	.file-menu button { display:flex; align-items:center; gap:.6em; white-space:nowrap; font-weight:600; }
+	.file-menu .delete { color:var(--danger); }
 	.grid.files { grid-template-columns: 1fr; gap: 8px; }
 	.files .asset { flex-direction: row; align-items: center; flex-wrap: wrap; }
 	.files .open { grid-template-columns: auto 1fr; align-items: center; flex: 1 1 190px; padding-left: 14px; }
@@ -872,6 +1096,20 @@ function artwork(item: FileMedia) {
 	.subfolder :global(svg) { flex:none; }
 	.folder-info .up { flex:none; min-width:34px; min-height:34px; padding:6px; }
 	.media-dialog :is(label, select, h2, p) { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+	.manage h2 { display:flex; align-items:center; gap:.5em; font-size:1.25em; }
+	.manage .file-path { padding:.65em .9em; background:var(--soft); border-radius:var(--radius); font-size:.94em; }
+	.manage .media-actions { justify-content:space-between; }
+	.manage .media-actions .primary { min-width:9em; }
+	.references { display:grid; min-width:0; gap:.75em; padding:1em; border-left:3px solid var(--danger); background:var(--soft); }
+	.references strong { color:var(--danger); }
+	.references ul { max-height:26dvh; overflow:auto; overscroll-behavior:contain; margin:0; padding:0 0 0 1.25em; }
+	.references li { padding:.25em 0; overflow-wrap:anywhere; }
+	.references li small { display:block; user-select:text; margin-top:.18em; }
+	.references li small b { color:var(--ink); }
+	.references a { text-decoration:underline; text-underline-offset:3px; }
+	.references a :global(svg) { vertical-align:middle; }
+	.original-url { display:flex; align-items:center; gap:1em; }
+	.original-url code { min-width:0; overflow-wrap:anywhere; user-select:text; font-size:.9em; }
 	:global(html[data-device="mobile"]) .folder-info h2 { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 	:global(html[data-device="mobile"]) .folder-info :is(small,.search) { flex-basis:100%; }
 	pre { font-size: 0.9rem; padding: 16px; overflow: auto; max-height: 50dvh; background: var(--soft); }
@@ -890,5 +1128,16 @@ function artwork(item: FileMedia) {
 	:global(html[data-device="mobile"]) .asset.panel { padding: 0; }
 	:global(html[data-device="mobile"]) .asset .media-actions button { min-height: 46px; min-width: 46px; }
 	:global(html[data-device="mobile"]) .files .media-actions { flex: auto; padding-top: 0; padding-bottom: 14px; }
+	:global(html[data-device="mobile"]) .show-menu > button { display:none; }
+	:global(html[data-device="mobile"]) .show-menu .action-anchor { width:100%; flex-direction:row-reverse; gap:5px; }
+	:global(html[data-device="mobile"]) .show-menu .more { flex:none; border-radius:50%; background:var(--accent); color:var(--on-accent); }
+	:global(html[data-device="mobile"]) .file-menu { flex:1; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; }
+	:global(html[data-device="mobile"]) .file-menu button {
+		padding:4px; flex-direction:column; gap:3px; justify-content:center; background:var(--soft); font-size:12px; border-radius:8px;
+	}
+	:global(html[data-device="mobile"]) .file-menu button:first-child { border-radius:24px 8px 8px 24px; }
+	:global(html[data-device="mobile"]) .file-menu .delete { background:color-mix(in srgb,var(--danger) 12%,transparent); border-radius:8px 24px 24px 8px; }
+	:global(html[data-device="mobile"]) .file-menu button:active { background:var(--accent); color:var(--on-accent); }
+	:global(html[data-device="mobile"]) .references { border:none; border-radius:16px; }
 
 </style>
