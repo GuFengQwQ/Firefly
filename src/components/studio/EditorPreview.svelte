@@ -14,7 +14,8 @@ let {
 	slug,
 	assetRoot,
 	source,
-}: { body: string; slug: string; assetRoot?: string; source?: HTMLElement } =
+	dark: editorDark,
+}: { body: string; slug: string; assetRoot?: string; source?: HTMLElement; dark?: boolean } =
 	$props();
 const markdown = new PreviewQueue<PreviewJob, string>(
 	() =>
@@ -33,7 +34,9 @@ let linksError = $state("");
 const usesWiki = $derived(body.includes("[[") && body.includes("]]"));
 let links = $state.raw<PreviewPost[]>();
 let reload = $state(0);
-let dark = $state(false);
+// History has a standalone preview. While writing, both frames follow the editor.
+let historyDark = $state(false);
+const dark = $derived(editorDark ?? historyDark);
 let shellError = $state(false);
 let gallery = $state.raw<{
 	items: { src: string; name: string }[];
@@ -301,9 +304,11 @@ $effect(() => {
 				同步滚动
 			</button>
 		{/if}
-		<button type="button" aria-label={dark ? "切换为浅色预览" : "切换为深色预览"} onclick={() => dark = !dark}>
-			{#if dark}<Sun size={17}/>{:else}<Moon size={17}/>{/if}
-		</button>
+		{#if editorDark === undefined}
+			<button type="button" aria-label={dark ? "切换为浅色预览" : "切换为深色预览"} onclick={() => historyDark = !historyDark}>
+				{#if dark}<Sun size={17}/>{:else}<Moon size={17}/>{/if}
+			</button>
+		{/if}
 	</div>
 	{#if error || diagramError || linksError || shellError}
 		<div class="warning" role="alert">

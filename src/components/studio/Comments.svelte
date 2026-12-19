@@ -15,6 +15,7 @@ import {
 import { onMount } from "svelte";
 import { api, toast } from "./client";
 import FriendDialog from "./FriendDialog.svelte";
+import ArchiveWord from "./ArchiveWord.svelte";
 import RemoveDialog from "./RemoveDialog.svelte";
 import {
 	type Comment,
@@ -244,7 +245,7 @@ function turnPage(number: number) {
 	</header>
 	<div class="desk-sheets">
 		<aside class="desk-index">
-			<div class="index-label" aria-live="polite"><i></i>收件箱<b>{loading?"…":total}</b></div>
+			<div class="index-label" aria-live="polite"><i></i>收件箱<b>{loading?"…":total}</b><ArchiveWord word="mailbox"/></div>
 			{#key filter+"-"+page+"-"+query.trim()}
 			<div class="index-rows" aria-busy={loading}>
 				{#each items as item (item.id)}

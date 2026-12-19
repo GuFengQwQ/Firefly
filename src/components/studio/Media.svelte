@@ -130,7 +130,7 @@ const nextName = $derived.by(() => {
 	return value + editItem.name.slice(editItem.name.lastIndexOf("."));
 });
 const numbering = $derived(
-	images && !project ? data.folder === "desktop" ? "d7" : data.folder === "mobile" ? "m8" : "" : "",
+	images && !project && (data.folder === "desktop" || data.folder === "mobile"),
 );
 
 function gigabytes(bytes: number) {
@@ -707,7 +707,7 @@ function artwork(item: FileMedia) {
 				{/if}
 				<h2 title={rootPath}>{currentName}
 					<small class="muted">· {project ? "项目浏览" : activeMedia.length + (images ? " 张" : " 个文件")}
-						{#if numbering} · 自动编号，如 {numbering}.webp{/if}
+						{#if numbering} · 自动编号{/if}
 					</small>
 				</h2>
 				{#if mobile}{@render search()}{/if}
@@ -865,8 +865,7 @@ function artwork(item: FileMedia) {
 					<input required aria-label="新文件名" bind:value={fileName} disabled={saving} autocomplete="off" />
 				</label>
 				{#if numbering}
-					{@const code = editItem.name.match(/^[dm]\d+/)?.[0] || numbering}
-					<p class="muted">系统会保留编号 {code}，例如 {code}-自定义.webp。</p>
+					<p class="muted">重命名时会保留原编号。</p>
 				{/if}
 			{:else if destinations.length}
 				<label class="field">目标文件夹

@@ -216,22 +216,82 @@ async function checkSettingsDrag(page, body) {
 	await expect(toggle).toBeChecked({ checked: original });
 }
 
+async function checkEditorSize(page, body, editor, preview) {
+	const toggle = body
+		.locator(".tools")
+		.getByRole("button", { name: "编辑器字号" });
+	const panel = body.getByRole("group", { name: "调整正文字号" });
+	const slider = panel.getByRole("slider", { name: "正文字号" });
+	const larger = panel.getByRole("button", { name: "增大字号" });
+	const smaller = panel.getByRole("button", { name: "减小字号" });
+	const initial = await editor.evaluate((el) =>
+		Number.parseFloat(getComputedStyle(el).fontSize),
+	);
+	const renderedSize = await preview.evaluate(
+		(el) => getComputedStyle(el).fontSize,
+	);
+	await toggle.click();
+	await expect(toggle).toHaveAttribute("aria-expanded", "true");
+	await larger.click();
+	await expect(editor).toHaveCSS("font-size", `${initial + 1}px`);
+	await smaller.click();
+	await expect(editor).toHaveCSS("font-size", `${initial}px`);
+	await slider.press("Home");
+	await expect(editor).toHaveCSS("font-size", "12px");
+	await expect(smaller).toBeDisabled();
+	await slider.press("End");
+	await expect(editor).toHaveCSS("font-size", "28px");
+	await expect(larger).toBeDisabled();
+	await expect(preview).toHaveCSS("font-size", renderedSize);
+	await panel.getByRole("button", { name: "恢复默认字号" }).click();
+	await expect(editor).toHaveCSS("font-size", `${initial}px`);
+	await page.keyboard.press("Escape");
+	await expect(panel).toBeHidden();
+	await expect(toggle).toHaveAttribute("aria-expanded", "false");
+	await expect(body).toHaveClass(/expanded/);
+}
+
 async function checkPreview(page, body) {
-	const split = body.getByRole("button", { name: "分栏", exact: true });
+	const shell = body.locator(".ff-editor");
+	const tools = shell.locator(".tools");
+	const split = tools.getByRole("button", { name: "分栏", exact: true });
+	const source = shell.frameLocator(".editor-host iframe");
+	const editor = source.locator(".cm-content");
+	const preview = shell.frameLocator(".preview iframe");
+	const output = preview.locator(".studio-body");
+	const width = () =>
+		shell.locator(".writing-area").evaluate((el) => el.clientWidth);
+	await expect(split).toHaveAttribute("aria-pressed", "true");
+	await expect(shell.locator(".mode-bar,.modes")).toHaveCount(0);
+	await expect(shell.locator(".preview iframe")).toBeVisible();
 	await split.click();
-	const editor = body
-		.frameLocator(".editor-host iframe")
-		.locator(".cm-content");
+	await expect(split).toHaveAttribute("aria-pressed", "false");
+	await expect(shell.locator(".preview iframe")).toHaveCount(0);
+	await expect(editor).toBeVisible();
+	await expect.poll(width).toBeLessThanOrEqual(1300);
+	await tools.getByRole("button", { name: "切换到夜间模式" }).click();
+	await expect(shell).toHaveClass(/\bnight\b/);
+	await expect(source.locator("html")).toHaveClass(/\bnight\b/);
+	await split.click();
+	await expect(split).toHaveAttribute("aria-pressed", "true");
+	await expect(preview.locator("html")).toHaveClass(/\bdark\b/);
+	await expect.poll(width).toBeLessThanOrEqual(1760);
+	await expect.poll(width).toBeLessThan(page.viewportSize().width * 0.9);
+	await tools.getByRole("button", { name: "切换到日间模式" }).click();
+	await expect(shell).not.toHaveClass(/\bnight\b/);
+	await expect(source.locator("html")).not.toHaveClass(/\bnight\b/);
+	await expect(preview.locator("html")).not.toHaveClass(/\bdark\b/);
 	await editor.focus();
 	await page.keyboard.insertText("## 算法笔记");
 	await page.keyboard.press("Enter");
 	await page.keyboard.press("Enter");
 	await page.keyboard.insertText("**本机实时渲染**");
-	const output = body.frameLocator(".preview iframe").locator(".studio-body");
 	await expect(output.locator("h2")).toContainText("算法笔记", {
 		timeout: 15000,
 	});
 	await expect(output.locator("strong")).toHaveText("本机实时渲染");
+	await checkEditorSize(page, body, editor, output.locator("strong"));
+	await editor.focus();
 	await page.keyboard.press("Enter");
 	await page.keyboard.press("Enter");
 	await page.keyboard.insertText("$O(n^2)$");
@@ -274,6 +334,60 @@ async function checkPreview(page, body) {
 	}
 	// Leave CodeMirror's shortcut scope before testing Escape on the dial.
 	await split.focus();
+}
+
+async function checkPhoneEditor(phone) {
+	const home = phone.locator(".mobile-hub");
+	const homeTheme = () =>
+		home.evaluate((el) => {
+			const style = getComputedStyle(el);
+			return [
+				style.colorScheme,
+				style.color,
+				style.fontSize,
+				style.getPropertyValue("--bg"),
+			];
+		});
+	const before = await homeTheme();
+	await home.getByRole("link", { name: "写文章" }).click();
+	const shell = phone.locator(".ff-editor");
+	const tools = shell.locator(".tools");
+	const split = tools.getByRole("button", { name: "对照", exact: true });
+	const preview = shell.frameLocator(".preview iframe");
+	await expect(shell.locator(".editor-host .cm-content")).toBeVisible();
+	await expect(
+		shell.locator(".mode-bar,.modes,.editor-host iframe"),
+	).toHaveCount(0);
+	await expect(split).toHaveAttribute("aria-pressed", "false");
+	await split.click();
+	await expect(split).toHaveAttribute("aria-pressed", "true");
+	await expect(preview.locator(".studio-body")).toBeAttached();
+	await expect
+		.poll(() =>
+			shell.evaluate((el) => {
+				const source = el.querySelector(".source-pane").getBoundingClientRect();
+				const result = el.querySelector(".preview").getBoundingClientRect();
+				return (
+					result.top >= source.bottom - 1 &&
+					Math.abs(result.width - source.width) < 1
+				);
+			}),
+		)
+		.toBe(true);
+	await tools.getByRole("button", { name: "切换到夜间模式" }).click();
+	await expect(shell).toHaveClass(/\bnight\b/);
+	await expect(preview.locator("html")).toHaveClass(/\bdark\b/);
+	await split.click();
+	await expect(split).toHaveAttribute("aria-pressed", "false");
+	await expect(shell.locator(".preview iframe")).toHaveCount(0);
+	await expect(shell.locator(".cm-content")).toBeVisible();
+	// Leave the editor dark. Returning home must restore the phone surface.
+	await phone.evaluate(() => {
+		location.hash = "home";
+	});
+	await expect(home).toBeVisible();
+	await expect(shell).toHaveCount(0);
+	assert.deepEqual(await homeTheme(), before);
 }
 
 test("desktop login, watch projection, motion, modules and fixed mobile layout", {
@@ -426,6 +540,12 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 	await expect(profile).toHaveAttribute("data-card", /0036_jsspsi$/);
 	await expect(sanity).toHaveText("325/799");
 	await expect(sanity).toHaveCSS("pointer-events", "none");
+	const message = "谢谢分享线段树笔记。";
+	const comment = await page.request.post(`${origin}/api/public/comments`, {
+		headers: { Origin: origin },
+		data: { path: "/friends/", author: "读者", body: message },
+	});
+	assert.equal(comment.status(), 201);
 	const samples = [];
 	page.on("request", (request) => {
 		if (request.url().endsWith("/api/admin/status")) samples.push(Date.now());
@@ -448,7 +568,9 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 		const body = page.locator(".watch-module");
 		await expect(
 			body
-				.locator(".library,.panel,.editor-host iframe,.friend-roster")
+				.locator(
+					".library,.panel,.editor-host iframe,.friend-roster,.mail-desk",
+				)
 				.first(),
 		).toBeVisible();
 		if (view === "images") {
@@ -470,6 +592,20 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await page.evaluate(() => !!document.fullscreenElement),
 			false,
 		);
+		if (view === "posts" || view === "drafts") {
+			const word = body.locator(".post-desk .mail-script");
+			await expect(word).toBeVisible();
+			await expect(word).toHaveAttribute(
+				"data-word",
+				view === "posts" ? "articles" : "drafts",
+			);
+		}
+		if (view === "comments") {
+			const word = body.locator(".mail-desk .mail-script");
+			await expect(word).toBeVisible();
+			await expect(word).toHaveAttribute("data-word", "mailbox");
+			await expect(body.locator(".mail-desk")).toContainText(message);
+		}
 		if (view === "images" || view === "files") {
 			await expect(body.locator(".upload")).not.toHaveAttribute("title");
 			await expect(body.locator(".upload")).toHaveText(
@@ -678,6 +814,11 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 				await expect(
 					choices.locator(".folder[aria-pressed=true]"),
 				).toHaveAttribute("title", folder);
+				const heading = choices.locator(".folder-info h2");
+				await expect(heading).toContainText(folder);
+				await expect(heading).not.toContainText(
+					/示例|例如|如\s*[dm]\d+|\.webp/i,
+				);
 				await expect(
 					choices.locator(".toggle-choice[aria-pressed=true]"),
 				).toHaveCount(n);
@@ -859,6 +1000,7 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 	await expect(page.getByLabel("操作音效", { exact: true })).toHaveValue("76");
 	assert.deepEqual(sounds, [], "Muted login must not download audio");
 	const phone = await browser.newPage({ ...devices["iPhone 13"] });
+	phone.on("pageerror", (e) => errors.push(e.message));
 	const phoneAudio = [];
 	phone.on("request", (request) => {
 		if (
@@ -875,6 +1017,7 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 	await phone.locator("#password").fill(password);
 	await phone.locator("button.primary").click();
 	await expect(phone.locator(".mobile-hub")).toBeVisible();
+	await checkPhoneEditor(phone);
 	await phone.evaluate(() => {
 		location.hash = "settings";
 	});
