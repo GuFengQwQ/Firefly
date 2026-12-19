@@ -346,7 +346,27 @@
 	}
 	.grid .media-actions .btn.primary { background:#3f3f3f; color:white; }
 	.grid .media-actions .btn:is(:hover,:focus-visible) { background:var(--accent); color:#191919; }
-	.grid .media-actions .btn.danger:hover { background:#9d2b18; color:white; }
+	.grid .action-anchor .btn[aria-expanded=true] { background:#2d2d2d; color:var(--accent); }
+	/* Keep the menu in card coordinates as the watch turns or scrolls. */
+	.grid .file-menu {
+		position:absolute;
+		right:0;
+		bottom:calc(100% + 5px);
+		z-index:1;
+		padding:4px;
+		gap:2px;
+		min-width:9.8em;
+		font-size:clamp(13px,.95cqw,21px);
+		background:#2c2c2c;
+		color:white;
+		border-top:3px solid var(--accent);
+		box-shadow:0 4px 14px #0004;
+	}
+	.grid .file-menu button { min-height:2.65em; padding:.45em 1em; }
+	.grid .file-menu button svg { width:1.18em; height:1.18em; }
+	.grid .file-menu button:is(:hover,:focus) { color:#171717; background:var(--accent); outline:none; }
+	.grid .file-menu button.delete { color:#ffb5a6; }
+	.grid .file-menu button.delete:is(:hover,:focus) { color:white; background:#9d2b18; }
 	.grid .file-icon {
 		position:relative;
 		display:grid;
@@ -396,3 +416,6 @@
 .watch-module .media-dialog.silver { border: 3px solid #292929; box-shadow: 0 -3px #fff100; padding:18px; }
 .watch-module .media-dialog .stack { gap:14px; }
 .watch-module .media-dialog pre { background: #171817; color: #fff; }
+.watch-module .media-dialog.manage h2 { padding-top:10px; background:var(--bar-mark) left top / 46px 3px no-repeat; }
+.watch-module .media-dialog.manage :is(input,select) { min-height:38px; font-size:14px; }
+.watch-module .media-dialog.manage .btn { min-height:34px; padding-inline:1.2em; }

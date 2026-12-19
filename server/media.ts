@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
 	existsSync,
+	linkSync,
 	lstatSync,
 	mkdirSync,
 	readdirSync,
@@ -8,7 +9,7 @@ import {
 	unlinkSync,
 } from "node:fs";
 import { open, rename, statfs, unlink } from "node:fs/promises";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, extname, join } from "node:path";
 import type { Request, Response } from "express";
 import multer from "multer";
 import sharp from "sharp";
@@ -22,6 +23,7 @@ import potentialText from "../src/data/studio-potential.json" with {
 	type: "json",
 };
 import { HttpError, type StudioContext } from "./context.ts";
+import { mediaReferences } from "./media-references.ts";
 import {
 	imageFiles,
 	type RepositoryImage,
@@ -29,9 +31,20 @@ import {
 	safeFolder,
 } from "./media-sources.ts";
 import { installProjectFiles } from "./project-files.ts";
+import {
+	isWallpaper,
+	legacyFolder,
+	libraryFolder,
+	wallpaperFiles,
+} from "./wallpaper-files.ts";
 
 const defaults = { images: "articles", files: "attachments" };
-const pinned = [defaults.images, ...Object.values(artworkFolders)];
+const pinned = [
+	defaults.images,
+	...Object.values(artworkFolders),
+	"desktop",
+	"mobile",
+];
 function folderRank(folder: string) {
 	const index = pinned.indexOf(folder);
 	return index < 0 ? pinned.length : index;
@@ -93,6 +106,7 @@ function mediaDetails(row: MediaRow, original?: string): FileMedia {
 	).replace(/[\\[\]<>*_&]/g, "\\$&");
 	return {
 		...row,
+		folder: libraryFolder(row.kind, row.folder),
 		readonly: !!original,
 		url,
 		thumb: image ? (original ?? `/uploads/${row.id}.thumb.webp`) : null,
@@ -317,6 +331,25 @@ export function installMedia(ctx: StudioContext) {
 		addFolder.run(kind, folder);
 	for (const folder of new Set(originals.map((item) => item.folder)))
 		addFolder.run("images", folder);
+	// Accept files from pre-alias installations in place, including subfolders.
+	for (const { name } of db
+		.prepare("SELECT name FROM media_folders WHERE kind='images'")
+		.all()) {
+		const current = libraryFolder("images", String(name));
+		if (current !== name) addFolder.run("images", current);
+	}
+	const wallpaper = wallpaperFiles(db, originals);
+
+	function transaction(change: () => void) {
+		db.exec("BEGIN IMMEDIATE");
+		try {
+			change();
+			db.exec("COMMIT");
+		} catch (error) {
+			db.exec("ROLLBACK");
+			throw error;
+		}
+	}
 
 	// Posts are imported after the media routes are installed. Only include
 	// the original SegTree diagrams already linked from published Markdown.
@@ -358,7 +391,7 @@ export function installMedia(ctx: StudioContext) {
 	});
 
 	function folderFor(kind: MediaKind, input: unknown) {
-		const folder = folderPath(input ?? defaults[kind]);
+		const folder = libraryFolder(kind, folderPath(input ?? defaults[kind]));
 		if (
 			!db
 				.prepare("SELECT 1 FROM media_folders WHERE kind=? AND name=?")
@@ -379,7 +412,10 @@ export function installMedia(ctx: StudioContext) {
 		const parent =
 			req.body?.parent == null ? "" : folderFor(kind, req.body.parent);
 		const name = parseFolder(req.body?.folder);
-		const folder = folderPath(parent ? `${parent}/${name}` : name);
+		const folder = libraryFolder(
+			kind,
+			folderPath(parent ? `${parent}/${name}` : name),
+		);
 		directory(kind, folder, true);
 		if (!addFolder.run(kind, folder).changes)
 			throw new HttpError(409, "此文件夹已存在");
@@ -391,18 +427,24 @@ export function installMedia(ctx: StudioContext) {
 		const imported = kind === "images" ? diagrams().map(originalDetails) : [];
 		if (imported.length) addFolder.run("images", "SegTree");
 		const folder = folderFor(kind, req.query.folder);
-		const folders = db
+		const counts = db
 			.prepare(
 				"SELECT f.name, COUNT(m.id) AS count FROM media_folders f " +
 					"LEFT JOIN media m ON f.kind=m.kind AND f.name=m.folder WHERE f.kind=? " +
 					"GROUP BY f.name ORDER BY f.name = ? DESC, f.name COLLATE NOCASE",
 			)
 			.all(kind, defaults[kind]) as { name: string; count: number }[];
+		const merged = new Map<string, number>();
+		for (const row of counts) {
+			const canonical = libraryFolder(kind, row.name);
+			merged.set(canonical, (merged.get(canonical) ?? 0) + row.count);
+		}
+		const folders = Array.from(merged, ([name, count]) => ({ name, count }));
 		const rows = db
 			.prepare(
-				"SELECT * FROM media WHERE kind=? AND folder=? ORDER BY rowid DESC",
+				"SELECT * FROM media WHERE kind=? AND folder IN (?,?) ORDER BY rowid DESC",
 			)
-			.all(kind, folder) as MediaRow[];
+			.all(kind, folder, legacyFolder(kind, folder)) as MediaRow[];
 		const items = rows.map((row) => mediaDetails(row));
 		if (kind === "images") {
 			folders.sort((a, b) => folderRank(a.name) - folderRank(b.name));
@@ -410,6 +452,10 @@ export function installMedia(ctx: StudioContext) {
 				const match = folders.find((f) => f.name === original.folder);
 				if (match) match.count++;
 				if (original.folder === folder) items.push(original);
+			}
+			if (isWallpaper(kind, folder)) {
+				const collator = new Intl.Collator("en", { numeric: true });
+				items.sort((a, b) => collator.compare(a.name, b.name));
 			}
 		}
 		res.json({
@@ -468,16 +514,7 @@ export function installMedia(ctx: StudioContext) {
 				await rename(file.path, `${target}.bin`);
 			}
 			if (res.destroyed) throw new HttpError(400, "上传已取消");
-			item = mediaDetails({
-				id,
-				kind,
-				folder,
-				name,
-				originalSize: file.size,
-				...info,
-			});
-			db.exec("BEGIN IMMEDIATE");
-			try {
+			transaction(() => {
 				db.prepare(
 					"INSERT INTO media(id,kind,folder,name,size,originalSize,width,height) VALUES (?,?,?,?,?,?,?,?)",
 				).run(
@@ -497,11 +534,10 @@ export function installMedia(ctx: StudioContext) {
 					)
 				)
 					db.prepare("INSERT INTO media_private(id) VALUES (?)").run(id);
-				db.exec("COMMIT");
-			} catch (error) {
-				db.exec("ROLLBACK");
-				throw error;
-			}
+				if (isWallpaper(kind, folder))
+					wallpaper.renumber(folder, { id, append: true });
+			});
+			item = mediaDetails(getItem(id));
 		} catch (error) {
 			// Multer also cleans up on abort. Include the predetermined path here
 			// for filesystem errors where it never returned a file descriptor.
@@ -538,18 +574,100 @@ export function installMedia(ctx: StudioContext) {
 		});
 	});
 
-	admin.delete("/media/:id", async (req, res) => {
+	admin.get("/media/:id/references", (req, res) => {
+		const file = mediaDetails(getItem(req.params.id));
+		res.json({ references: mediaReferences(db, file.url) });
+	});
+
+	function storedNames(item: MediaRow) {
+		return item.kind === "images"
+			? [item.id + ".webp", item.id + ".thumb.webp"]
+			: [item.id + ".bin"];
+	}
+
+	function discard(paths: string[]) {
+		for (const path of paths) {
+			try {
+				unlinkSync(path);
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+					console.error("Could not clean up unlinked media", error);
+			}
+		}
+	}
+
+	admin.patch("/media/:id", (req, res) => {
 		const item = getItem(req.params.id);
-		const target = storedFile(
-			item,
-			item.id + (item.kind === "images" ? ".webp" : ".bin"),
-		);
-		await unlink(target);
-		db.prepare("DELETE FROM media WHERE id=?").run(item.id);
-		if (item.kind === "images")
-			await unlink(join(dirname(target), `${item.id}.thumb.webp`)).catch(
-				() => {},
-			);
+		const fields = Object.keys(req.body ?? {});
+		if (fields.length !== 1 || !["name", "folder"].includes(fields[0]))
+			throw new HttpError(400, "请指定新文件名或目标文件夹");
+		const { kind, id } = item;
+		const current = libraryFolder(kind, item.folder);
+		let name = item.name;
+		let folder = current;
+		if (fields[0] === "name") {
+			if (
+				typeof req.body.name !== "string" ||
+				extname(req.body.name.trim()).toLowerCase() !==
+					extname(name).toLowerCase()
+			)
+				throw new HttpError(400, "请保留原文件扩展名");
+			name = parseName(req.body.name, kind);
+		} else {
+			if (typeof req.body.folder !== "string")
+				throw new HttpError(400, "请选择目标文件夹");
+			folder = folderFor(kind, req.body.folder);
+		}
+		const move = folder !== current;
+		const oldFiles: string[] = [];
+		const linked: string[] = [];
+		try {
+			// Create both links before switching the row. Never overwrite a destination
+			// or stream an attachment into memory. No await between lookup and commit.
+			if (move) {
+				const dest = directory(kind, folder, true);
+				for (const leaf of storedNames(item)) {
+					const from = storedFile(item, leaf);
+					const to = join(dest, leaf);
+					linkSync(from, to);
+					linked.push(to);
+					oldFiles.push(from);
+				}
+			}
+			transaction(() => {
+				db.prepare("UPDATE media SET folder=?, name=? WHERE id=?").run(
+					move ? folder : item.folder,
+					move || !isWallpaper(kind, folder) ? name : item.name,
+					id,
+				);
+				if (move && isWallpaper(kind, current)) wallpaper.renumber(current);
+				if (isWallpaper(kind, folder)) {
+					const label = !move
+						? name
+						: isWallpaper(kind, current)
+							? name.replace(/^[dm]\d+-/i, "")
+							: undefined;
+					wallpaper.renumber(folder, { id, append: move, name: label });
+				}
+			});
+		} catch (error) {
+			discard(linked);
+			throw error;
+		}
+		discard(oldFiles);
+		res.json(mediaDetails(getItem(id)));
+	});
+
+	const forget = db.prepare("DELETE FROM media WHERE id=?");
+	admin.delete("/media/:id", (req, res) => {
+		const item = getItem(req.params.id);
+		const paths = storedNames(item).map((leaf) => storedFile(item, leaf));
+		transaction(() => {
+			forget.run(item.id);
+			const folder = libraryFolder(item.kind, item.folder);
+			if (isWallpaper(item.kind, folder)) wallpaper.renumber(folder);
+		});
+		discard(paths);
 		res.json({ deleted: true });
 	});
 
@@ -571,4 +689,46 @@ export function installMedia(ctx: StudioContext) {
 			maxAge: "1h",
 		});
 	});
+
+	// A missing mount or unreadable folder is never an instruction to remove
+	// its contents. Require two observations of a missing original in a real
+	// directory, and never follow symbolic links during reconciliation.
+	let missing = new Set<string>();
+	function scanWallpapers() {
+		const next = new Set<string>();
+		const stale: string[] = [];
+		const thumbs: string[] = [];
+		for (const { folder, id } of wallpaper.rows()) {
+			if (!/^[a-f\d-]{36}$/.test(id)) continue;
+			const flat = join(storage, id + ".webp");
+			if (lstatSync(flat, { throwIfNoEntry: false })) continue;
+			let dir: string;
+			try {
+				dir = directory("images", folder, false);
+			} catch (error) {
+				if (error instanceof HttpError && error.status === 404) continue;
+				throw error;
+			}
+			if (lstatSync(join(dir, id + ".webp"), { throwIfNoEntry: false }))
+				continue;
+			if (!missing.has(id)) {
+				next.add(id);
+				continue;
+			}
+			stale.push(id);
+			for (const root of [storage, dir]) {
+				const thumb = join(root, id + ".thumb.webp");
+				if (lstatSync(thumb, { throwIfNoEntry: false })?.isFile())
+					thumbs.push(thumb);
+			}
+		}
+		transaction(() => {
+			for (const id of stale) forget.run(id);
+			wallpaper.renumber("desktop");
+			wallpaper.renumber("mobile");
+		});
+		discard(thumbs);
+		missing = next;
+	}
+	return scanWallpapers;
 }

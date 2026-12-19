@@ -56,17 +56,7 @@ function previewWallpapers(value: string, name: string) {
 
 function selectImage(url: string) {
 	if (!settings || !picture) return;
-	const { key } = picture;
-	if (key === "avatar") {
-		settings.avatar = url;
-		return;
-	}
-	const lines = settings[key]
-		.split(/\r?\n/)
-		.map((line) => line.trim())
-		.filter(Boolean);
-	if (lines.includes(url)) return toast("壁纸列表中已有这张图片");
-	settings[key] = [...lines, url].join("\n");
+	settings[picture.key] = url;
 }
 
 async function load() {
@@ -302,8 +292,12 @@ async function save(event: SubmitEvent) {
 			<div class="empty" role="status">正在加载设置…</div>
 		{/if}
 	</form>
-	{#if picture}
-		<ImageLibrary title={`选择${picture.title}`} onSelect={selectImage} onClose={() => picture = undefined}/>
+	{#if picture && settings}
+		{@const field = picture.key}
+		<ImageLibrary title={`选择${picture.title}`}
+			initialFolder={field === "desktopWallpaper" ? "desktop" : field === "mobileWallpaper" ? "mobile" : undefined}
+			initialSelection={field === "avatar" ? undefined : settings[field]}
+			onSelect={selectImage} onClose={() => picture = undefined}/>
 	{/if}
 	{#if wallpapers}
 		<ArtViewer items={wallpapers} index={0} onclose={()=>wallpapers=undefined}/>

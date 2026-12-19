@@ -6,8 +6,10 @@ import {
 	mkdtemp,
 	readdir,
 	readFile,
+	rename,
 	rm,
 	symlink,
+	unlink,
 	utimes,
 	writeFile,
 } from "node:fs/promises";
@@ -30,12 +32,17 @@ import potentialText from "../src/data/studio-potential.json" with {
 	type: "json",
 };
 import { parseDisplay } from "./appearance.ts";
+import { secureApi } from "./auth.ts";
 import { HttpError } from "./context.ts";
 import { installMedia } from "./media.ts";
 import { repositoryImages } from "./media-sources.ts";
 import { defaultSettings } from "./settings.ts";
 
-async function setup(t: TestContext, prepare?: (dir: string) => Promise<void>) {
+async function setup(
+	t: TestContext,
+	prepare?: (dir: string) => Promise<void>,
+	auth?: { origin: URL; password: string },
+) {
 	const dataDir = await mkdtemp(join(tmpdir(), "firefly-media-"));
 	if (prepare) {
 		const dir = join(dataDir, "uploads");
@@ -46,8 +53,9 @@ async function setup(t: TestContext, prepare?: (dir: string) => Promise<void>) {
 	const app = express();
 	const admin = express.Router();
 	app.use(express.json());
-	app.use("/api/admin", admin);
-	installMedia({
+	if (auth) secureApi(app, admin, auth.origin, auth.password);
+	else app.use("/api/admin", admin);
+	const scanWallpapers = installMedia({
 		app,
 		admin,
 		db,
@@ -82,6 +90,39 @@ async function setup(t: TestContext, prepare?: (dir: string) => Promise<void>) {
 		fetch(base + path, init);
 	const media = (suffix: string, init?: RequestInit) =>
 		request(`/api/admin/media${suffix}`, init);
+	const list = async (
+		folder: string,
+		kind: MediaKind = "images",
+	): Promise<MediaListing> => {
+		const response = await media(
+			`?kind=${kind}&folder=${encodeURIComponent(folder)}`,
+		);
+		assert.equal(response.status, 200, folder);
+		return response.json();
+	};
+	const patch = (
+		id: string,
+		change: Record<string, unknown>,
+		headers: Record<string, string> = {},
+	) =>
+		media(`/${encodeURIComponent(id)}`, {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json", ...headers },
+			body: JSON.stringify(change),
+		});
+	const edit = async (
+		item: FileMedia,
+		change: { name: string } | { folder: string },
+	) => {
+		const response = await patch(item.id, change);
+		assert.equal(response.status, 200);
+		const updated: FileMedia = await response.json();
+		assert.equal(updated.id, item.id);
+		assert.equal(updated.kind, item.kind);
+		assert.equal(updated.url, item.url);
+		assert.equal(updated.thumb, item.thumb);
+		return updated;
+	};
 	const upload = (query: string, name: string, data: Blob) => {
 		const body = new FormData();
 		body.append("file", data, name);
@@ -108,7 +149,29 @@ async function setup(t: TestContext, prepare?: (dir: string) => Promise<void>) {
 				...headers,
 			},
 		});
-	return { request, media, upload, folder, stored, begin, db, dataDir };
+	return {
+		request,
+		media,
+		list,
+		patch,
+		edit,
+		upload,
+		folder,
+		stored,
+		begin,
+		db,
+		dataDir,
+		scanWallpapers,
+	};
+}
+
+async function sampleImage() {
+	const png = await sharp({
+		create: { width: 16, height: 12, channels: 3, background: "#122030" },
+	})
+		.png()
+		.toBuffer();
+	return new Blob([new Uint8Array(png)]);
 }
 
 test("repository skips private albums, unlisted sources and game interface assets", async (t) => {
@@ -201,8 +264,6 @@ test("all bundled media groups provide read-only images with stable public URLs"
 	const groups = {
 		articles: "SegTree.webp",
 		friends: "Rouming.webp",
-		DesktopWallpaper: "d1.webp",
-		MobileWallpaper: "m7.webp",
 		logo: "Hikari-64x64.webp",
 		avatar: "avatar.webp",
 		effects: "sakura.webp",
@@ -237,6 +298,222 @@ test("all bundled media groups provide read-only images with stable public URLs"
 		"/gallery/logo/unknown.webp",
 	]) {
 		assert.equal((await request(url)).status, 404);
+	}
+});
+
+test("wallpaper folders have short canonical names, read-only originals and backwards-compatible URLs", async (t) => {
+	const { list, patch, media, request } = await setup(t);
+	for (const [folder, alias, prefix, count] of [
+		["desktop", "DesktopWallpaper", "d", 6],
+		["mobile", "MobileWallpaper", "m", 7],
+	] as const) {
+		const listing = await list(folder);
+		const legacy = await list(alias);
+		assert.equal(listing.folder, folder);
+		assert.equal(legacy.folder, folder);
+		assert.deepEqual(legacy.items, listing.items);
+		assert.ok(!listing.folders.some((f) => f.name === alias));
+		assert.deepEqual(
+			listing.folders.filter((f) => f.name === folder),
+			[{ name: folder, count }],
+		);
+		assert.deepEqual(
+			listing.items.map((image) => image.name).sort(),
+			Array.from({ length: count }, (_, index) => `${prefix}${index + 1}.webp`),
+		);
+		for (const item of listing.items) {
+			assert.ok(item.readonly);
+			assert.equal(item.folder, folder);
+			assert.equal(item.url, `/gallery/${alias}/${item.name}`);
+			assert.equal(blogUrl(item.url), `https://blog.gufengqwq.top${item.url}`);
+			assert.equal(
+				parseDisplay({ ...defaults, wallpaper: item.url }).wallpaper,
+				item.url,
+			);
+			const image = await request(item.url, { method: "HEAD" });
+			assert.equal(image.status, 200);
+			assert.equal(image.headers.get("content-type"), "image/webp");
+			assert.equal(Number(image.headers.get("content-length")), item.size);
+		}
+		const { id } = listing.items[0];
+		assert.equal((await patch(id, { name: "custom.webp" })).status, 404);
+		assert.equal((await patch(id, { folder: "articles" })).status, 404);
+		assert.equal(
+			(await media(`/${encodeURIComponent(id)}`, { method: "DELETE" })).status,
+			404,
+		);
+	}
+});
+
+test("wallpaper numbers follow moves, renames and deletions without changing image or thumbnail URLs", async (t) => {
+	const { list, upload, media, folder, edit, request, dataDir } =
+		await setup(t);
+	const png = await sampleImage();
+	async function add(path: string, name: string): Promise<FileMedia> {
+		const res = await upload(
+			`images&folder=${encodeURIComponent(path)}`,
+			"原图.png",
+			png,
+		);
+		assert.equal(res.status, 201);
+		const item: FileMedia = await res.json();
+		assert.equal(item.name, name);
+		assert.equal(item.folder, path);
+		assert.equal(item.url, `/uploads/${item.id}.webp`);
+		assert.equal(item.thumb, `/uploads/${item.id}.thumb.webp`);
+		return item;
+	}
+	async function check(path: string, expected: [FileMedia, string][]) {
+		const { items } = await list(path);
+		const uploads = items.filter((item) => !item.readonly);
+		assert.equal(uploads.length, expected.length);
+		for (const [before, name] of expected) {
+			const item = uploads.find((file) => file.id === before.id);
+			assert.ok(item);
+			assert.equal(item.name, name);
+			assert.equal(item.url, before.url);
+			assert.equal(item.thumb, before.thumb);
+			assert.equal(item.markdown, `![${name.slice(0, -5)}](${item.url})`);
+		}
+	}
+	assert.equal((await folder("备选", "desktop")).status, 201);
+	const child = await add("desktop/备选", "原图.png");
+	const first = await add("desktop", "d7.webp");
+	const custom = await add("desktop", "d8.webp");
+	const phone = await add("mobile", "m8.webp");
+	const moved = await edit(child, { folder: "desktop" });
+	assert.equal(moved.name, "d9.webp");
+	assert.equal(moved.folder, "desktop");
+	assert.deepEqual((await list("desktop/备选")).items, []);
+	const renamed = await edit(custom, { name: "custom.webp" });
+	assert.equal(renamed.name, "d8-custom.webp");
+	await check("DesktopWallpaper", [
+		[first, "d7.webp"],
+		[custom, "d8-custom.webp"],
+		[child, "d9.webp"],
+	]);
+	assert.equal((await media(`/${first.id}`, { method: "DELETE" })).status, 200);
+	await check("desktop", [
+		[custom, "d7-custom.webp"],
+		[child, "d8.webp"],
+	]);
+	const toPhone = await edit(custom, { folder: "mobile" });
+	assert.equal(toPhone.name, "m9-custom.webp");
+	await check("desktop", [[child, "d7.webp"]]);
+	await check("mobile", [
+		[phone, "m8.webp"],
+		[custom, "m9-custom.webp"],
+	]);
+	assert.equal((await media(`/${phone.id}`, { method: "DELETE" })).status, 200);
+	await check("MobileWallpaper", [[custom, "m8-custom.webp"]]);
+	assert.ok(custom.thumb);
+	for (const url of [custom.url, custom.thumb]) {
+		const basename = url.split("/").at(-1);
+		assert.ok(basename);
+		const data = await readFile(
+			join(dataDir, "uploads", "images", "mobile", basename),
+		);
+		const res = await request(url);
+		assert.equal(res.status, 200);
+		assert.deepEqual(Buffer.from(await res.arrayBuffer()), data);
+		await assert.rejects(
+			readFile(join(dataDir, "uploads", "images", "desktop", basename)),
+			{ code: "ENOENT" },
+		);
+	}
+	const out = await edit(child, { folder: "desktop/备选" });
+	assert.equal(out.folder, "desktop/备选");
+	assert.deepEqual((await list(out.folder)).items, [out]);
+	await check("desktop", []);
+	await add("desktop", "d7.webp");
+});
+
+test("legacy wallpaper uploads and new images share a single numbering sequence", async (t) => {
+	const { db, dataDir, list, request, scanWallpapers, upload } = await setup(t);
+	const id = randomUUID();
+	const path = join(dataDir, "uploads", "images", "DesktopWallpaper");
+	await mkdir(path, { recursive: true });
+	await writeFile(join(path, `${id}.webp`), "legacy");
+	await writeFile(join(path, `${id}.thumb.webp`), "thumb");
+	db.prepare(
+		"INSERT INTO media_folders VALUES ('images', 'DesktopWallpaper')",
+	).run();
+	db.prepare(
+		"INSERT INTO media (id, kind, folder, name, size, originalSize) VALUES (?, 'images', 'DesktopWallpaper', 'background.png', 6, 6)",
+	).run(id);
+	await scanWallpapers();
+	const result = await upload(
+		"images&folder=desktop",
+		"new.png",
+		await sampleImage(),
+	);
+	assert.equal(result.status, 201);
+	assert.equal((await result.json()).name, "d8.webp");
+	const { items, folders } = await list("desktop");
+	assert.equal(folders.find((f) => f.name === "desktop")?.count, 8);
+	assert.ok(!folders.some((f) => f.name === "DesktopWallpaper"));
+	const legacy = items.find((item) => item.id === id);
+	assert.ok(legacy?.thumb);
+	assert.equal(legacy.name, "d7.webp");
+	assert.equal(legacy.folder, "desktop");
+	assert.equal(await (await request(legacy.url)).text(), "legacy");
+	assert.equal(await (await request(legacy.thumb)).text(), "thumb");
+});
+
+test("wallpaper scans repair number gaps and confirm missing originals before removal", async (t) => {
+	const { db, dataDir, list, upload, request, scanWallpapers } = await setup(t);
+	const png = await sampleImage();
+	const add = async (): Promise<FileMedia> => {
+		const result = await upload("images&folder=desktop", "scene.png", png);
+		assert.equal(result.status, 201);
+		return result.json();
+	};
+	const first = await add();
+	const second = await add();
+	db.prepare("UPDATE media SET name = ? WHERE id = ?").run(
+		"d31-scene.webp",
+		second.id,
+	);
+	await scanWallpapers();
+	const current = db.prepare("SELECT name FROM media WHERE id = ?");
+	assert.equal(current.get(second.id)?.name, "d8-scene.webp");
+	const dir = join(dataDir, "uploads", "images", "desktop");
+	// A whole directory going offline is not evidence that every wallpaper
+	// was individually removed.
+	const offline = join(dataDir, "offline");
+	await rename(dir, offline);
+	await scanWallpapers();
+	await scanWallpapers();
+	assert.equal(current.get(first.id)?.name, "d7.webp");
+	assert.equal(current.get(second.id)?.name, "d8-scene.webp");
+	await rename(offline, dir);
+	const original = join(dir, `${first.id}.webp`);
+	const bytes = await readFile(original);
+	await unlink(original);
+	await scanWallpapers();
+	assert.equal(current.get(first.id)?.name, "d7.webp");
+	await writeFile(original, bytes);
+	await scanWallpapers();
+	await unlink(original);
+	await scanWallpapers();
+	assert.equal(current.get(first.id)?.name, "d7.webp");
+	await scanWallpapers();
+	assert.equal(current.get(first.id), undefined);
+	assert.equal(current.get(second.id)?.name, "d7-scene.webp");
+	await assert.rejects(readFile(join(dir, `${first.id}.thumb.webp`)), {
+		code: "ENOENT",
+	});
+	assert.deepEqual(
+		(await list("desktop")).items
+			.filter((item) => !item.readonly)
+			.map((item) => item.id),
+		[second.id],
+	);
+	assert.ok(first.thumb);
+	assert.equal((await request(first.thumb)).status, 404);
+	assert.ok(second.thumb);
+	for (const url of [second.url, second.thumb]) {
+		assert.equal((await request(url)).status, 200);
 	}
 });
 
@@ -384,12 +661,7 @@ test("nested folders keep attachments and images separate with stable public URL
 	const storage = join(dataDir, "uploads");
 	const path = "归档/算法 01/图论";
 	const attachment = new Blob(["shortest path"]);
-	const png = await sharp({
-		create: { width: 16, height: 12, channels: 3, background: "#122030" },
-	})
-		.png()
-		.toBuffer();
-	const image = new Blob([new Uint8Array(png)]);
+	const image = await sampleImage();
 	for (const kind of ["files", "images"] as const) {
 		assert.equal((await folder("归档", undefined, kind)).status, 201);
 		assert.equal((await folder("算法 01", "归档", kind)).status, 201);
@@ -453,6 +725,114 @@ test("nested folders keep attachments and images separate with stable public URL
 	}
 });
 
+test("metadata edits keep attachment names, paths, previews and downloads in sync", async (t) => {
+	const { dataDir, list, upload, media, folder, edit, request } =
+		await setup(t);
+	assert.equal((await folder("desktop", undefined, "files")).status, 201);
+	assert.equal((await folder("文档", "attachments", "files")).status, 201);
+	const res = await upload(
+		"files&folder=desktop",
+		"original.txt",
+		new Blob(["notes"]),
+	);
+	assert.equal(res.status, 201);
+	const original: FileMedia = await res.json();
+	assert.equal(original.name, "original.txt");
+	const renamed = await edit(original, { name: "report.txt" });
+	assert.equal(renamed.folder, "desktop");
+	assert.equal(renamed.name, "report.txt");
+	assert.equal(renamed.markdown, `[report.txt](${original.url})`);
+	const moved = await edit(renamed, { folder: "attachments/文档" });
+	assert.equal(moved.name, "report.txt");
+	assert.equal(moved.folder, "attachments/文档");
+	assert.deepEqual((await list("desktop", "files")).items, []);
+	assert.deepEqual((await list(moved.folder, "files")).items, [moved]);
+	const dir = join(dataDir, "uploads", "files");
+	assert.deepEqual(await readdir(join(dir, "desktop")), []);
+	assert.deepEqual(await readdir(join(dir, "attachments", "文档")), [
+		`${moved.id}.bin`,
+	]);
+	assert.deepEqual(await (await media(`/${moved.id}/preview`)).json(), {
+		text: "notes",
+		truncated: false,
+	});
+	const download = await request(original.url);
+	assert.match(
+		download.headers.get("content-disposition") ?? "",
+		/filename=(?:"report\.txt"|report\.txt)(?:;|$)/,
+	);
+	assert.equal(await download.text(), "notes");
+});
+
+test("invalid metadata changes cannot rename, move or reclassify an upload", async (t) => {
+	const { patch, upload, list, request } = await setup(t);
+	const item: FileMedia = await (
+		await upload("files", "plan.txt", new Blob(["plan"]))
+	).json();
+	for (const change of [
+		{},
+		{ name: "plan.txt", folder: "attachments" },
+		{ kind: "images" },
+		{ folder: null },
+		{ name: "" },
+		{ name: "../plan.txt" },
+		{ name: "sub\\plan.txt" },
+		{ name: "plan.md" },
+		{ name: "no-extension" },
+		{ name: 42 },
+		{ folder: "attachments/.." },
+		{ folder: "/attachments" },
+		{ folder: "attachments//foo" },
+	]) {
+		assert.equal(
+			(await patch(item.id, change)).status,
+			400,
+			JSON.stringify(change),
+		);
+	}
+	assert.equal((await patch(randomUUID(), { name: "new.txt" })).status, 404);
+	assert.equal((await patch(item.id, { folder: "not-found" })).status, 404);
+	assert.equal((await patch(item.id, { folder: "articles" })).status, 404);
+	assert.deepEqual((await list("attachments", "files")).items, [item]);
+	assert.equal(await (await request(item.url)).text(), "plan");
+});
+
+test("media PATCH requires an authenticated same-origin admin session", async (t) => {
+	const origin = new URL("https://console.example");
+	const password = randomUUID();
+	const { db, dataDir, request, patch } = await setup(t, undefined, {
+		origin,
+		password,
+	});
+	const id = randomUUID();
+	await writeFile(join(dataDir, "uploads", `${id}.bin`), "text");
+	db.prepare(
+		"INSERT INTO media (id, kind, folder, name, size, originalSize) VALUES (?, 'files', 'attachments', 'old.txt', 4, 4)",
+	).run(id);
+	const edit = { name: "new.txt" };
+	const headers = { origin: origin.origin, "content-type": "application/json" };
+	assert.equal((await patch(id, edit, { origin: origin.origin })).status, 401);
+	const login = await request("/api/admin/login", {
+		method: "POST",
+		headers,
+		body: JSON.stringify({ password }),
+	});
+	assert.equal(login.status, 200);
+	const cookie = login.headers.get("set-cookie")?.split(";")[0];
+	assert.ok(cookie);
+	assert.equal(
+		(await patch(id, edit, { cookie, origin: "https://other.example" })).status,
+		403,
+	);
+	assert.equal(
+		db.prepare("SELECT name FROM media WHERE id = ?").get(id)?.name,
+		"old.txt",
+	);
+	const result = await patch(id, edit, { cookie, origin: origin.origin });
+	assert.equal(result.status, 200);
+	assert.equal((await result.json()).name, "new.txt");
+});
+
 test("folder names are single segments and parents must exist within the selected kind", async (t) => {
 	const { folder, media, upload, stored } = await setup(t);
 	assert.equal((await folder("图解", "找不到")).status, 404);
@@ -511,7 +891,7 @@ test("folder names are single segments and parents must exist within the selecte
 });
 
 test("media operations do not follow a directory link outside uploads", async (t) => {
-	const { dataDir, folder, upload } = await setup(t);
+	const { dataDir, folder, upload, patch, request } = await setup(t);
 	const outside = join(dataDir, "outside");
 	const files = join(dataDir, "uploads", "files");
 	await mkdir(outside);
@@ -523,6 +903,12 @@ test("media operations do not follow a directory link outside uploads", async (t
 	);
 	assert.equal((await folder("archive", "attachments", "files")).status, 404);
 	assert.equal((await upload("files", "log.txt", new Blob(["x"]))).status, 404);
+	assert.equal((await folder("safe", undefined, "files")).status, 201);
+	const file: FileMedia = await (
+		await upload("files&folder=safe", "log.txt", new Blob(["notes"]))
+	).json();
+	assert.equal((await patch(file.id, { folder: "attachments" })).status, 404);
+	assert.equal(await (await request(file.url)).text(), "notes");
 	assert.deepEqual(await readdir(outside), []);
 });
 

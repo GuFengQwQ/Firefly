@@ -5,7 +5,7 @@ import {
 	mediaAccept,
 } from "../src/components/studio/media-types.ts";
 import { namecards } from "../src/components/studio/namecards.ts";
-import { backgroundWallpaper } from "../src/config/backgroundWallpaper.ts";
+import { themeWallpapers } from "../src/config/backgroundWallpaper.ts";
 import { galleryConfig } from "../src/config/galleryConfig.ts";
 
 export const safeFolder = /^[\p{L}\p{N}_-][\p{L}\p{N}_ -]{0,39}$/u;
@@ -85,12 +85,8 @@ export function repositoryImages(root = process.cwd()) {
 
 	// Only include configured wallpapers, current logos and the avatar from
 	// the blog's source image tree.
-	const src = backgroundWallpaper.src;
-	const wallpapers =
-		Array.isArray(src) || typeof src === "string"
-			? [src]
-			: [src.desktop, src.mobile];
-	const configured = new Set(wallpapers.flat());
+	// A saved selection must never narrow the gallery to just those images.
+	const configured = new Set<string>(Object.values(themeWallpapers).flat());
 	for (const folder of ["DesktopWallpaper", "MobileWallpaper"]) {
 		const path = `assets/images/${folder}`;
 		for (const image of imageFiles(root, `src/${path}`, folder)) {
