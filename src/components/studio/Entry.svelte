@@ -361,7 +361,6 @@ $effect(() => {
 					</div>
 				{:else if panel === "recover"}
 					<img src={pig} width="128" height="128" alt="🐖" draggable="false" />
-					<p>站长可在服务器上重置管理密码，重启后台服务后生效。</p>
 				{:else}
 					<p>这里是小枫的管理入口，阅读文章和发表评论无需登录，请返回博客</p>
 				{/if}
