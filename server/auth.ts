@@ -1,9 +1,17 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes, scrypt, scryptSync, timingSafeEqual } from "node:crypto";
 import type { Express, Request, Router } from "express";
 import { HttpError } from "./context.ts";
 import type { Challenge } from "./turnstile.ts";
 
-const digest = (value: string) => createHash("sha256").update(value).digest();
+const work = { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
+function verify(value: string, entry: { salt: Buffer; key: Buffer }) {
+	return new Promise<boolean>((resolve, reject) => {
+		scrypt(value, entry.salt, 32, work, (error, key) => {
+			if (error) reject(error);
+			else resolve(timingSafeEqual(key, entry.key));
+		});
+	});
+}
 const lifetime = 12 * 3600 * 1000;
 
 export function secureApi(
@@ -14,6 +22,7 @@ export function secureApi(
 	username = "admin",
 	consoleUrl = origin,
 	challenge?: Challenge,
+	additional = "",
 ) {
 	if (password.length < 14 || password.length > 1024)
 		throw new Error("请设置 14 到 1024 个字符的 FIREFLY_PASSWORD。");
@@ -21,7 +30,26 @@ export function secureApi(
 		throw new Error(
 			"请设置 1 到 64 个字符的 FIREFLY_USERNAME，首尾不得为空格。",
 		);
-	const secret = digest(password);
+	const salt = randomBytes(16);
+	const primary = { salt, key: scryptSync(password, salt, 32, work) };
+	const accounts = new Map<string, { salt: Buffer; key: Buffer }>([
+		[username, primary],
+	]);
+	// The extra accounts have the same privileges and login protections.
+	// Only salted verifiers are stored in the host configuration.
+	if (additional)
+		for (const line of additional.split(",")) {
+			const record = /^([\w.-]{1,64}):([0-9a-f]{32}):([0-9a-f]{64})$/.exec(
+				line,
+			);
+			if (!record || accounts.has(record[1]))
+				throw new Error("附加管理账号配置无效或重名");
+			accounts.set(record[1], {
+				salt: Buffer.from(record[2], "hex"),
+				key: Buffer.from(record[3], "hex"),
+			});
+		}
+	let verifying = 0;
 	const sessions = new Map<string, number>();
 	const failures = new Map<string, { count: number; expiry: number }>();
 	const secure = consoleUrl.protocol === "https:";
@@ -89,10 +117,20 @@ export function secureApi(
 		if (
 			typeof value !== "string" ||
 			value.length > 1024 ||
-			!timingSafeEqual(digest(value), secret) ||
-			account !== username
-		) {
+			typeof account !== "string" ||
+			account.length > 64
+		)
 			throw new HttpError(401, "管理账号或密码错误");
+		// Bound memory consumption on the two-core server. Unknown users go
+		// through the same password calculation and receive the same response.
+		if (verifying >= 2) throw new HttpError(429, "登录请求较多，请稍后重试");
+		const entry = accounts.get(account);
+		verifying++;
+		try {
+			if (!(await verify(value, entry ?? primary)) || !entry)
+				throw new HttpError(401, "管理账号或密码错误");
+		} finally {
+			verifying--;
 		}
 		failures.delete(ip);
 		sessions.delete(session(req));

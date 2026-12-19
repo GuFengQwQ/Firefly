@@ -51,7 +51,7 @@ export function origins(
 			}
 			if (
 				!shell &&
-				!/^\/(?:api\/admin|api\/public\/login-display|studio-preview|studio-cards|_astro|favicon|fonts|assets|images|uploads|gallery|gallery-previews|post-assets)(?:\/|$)/.test(
+				!/^\/(?:api\/admin|api\/public\/(?:login-display|export)|studio-preview|studio-cards|_astro|favicon|fonts|assets|images|uploads|gallery|gallery-previews|post-assets)(?:\/|$)/.test(
 					path,
 				)
 			)

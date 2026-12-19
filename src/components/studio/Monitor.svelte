@@ -11,25 +11,13 @@ import {
 	Link2,
 	MemoryStick,
 	MessageSquareText,
-	RefreshCw,
 	Server,
 	ShieldAlert,
 } from "lucide-svelte";
 import { type Status, size } from "./client";
 import "./monitor.css";
 
-let { stats, refresh }: { stats: Status; refresh: () => Promise<void> } =
-	$props();
-let updating = $state(false);
-
-async function update() {
-	updating = true;
-	try {
-		await refresh();
-	} finally {
-		updating = false;
-	}
-}
+let { stats }: { stats: Status } = $props();
 
 function capacity(used: number, total: number) {
 	if (total <= 0) return { value: null, detail: "容量未知" };
@@ -141,9 +129,6 @@ const metrics = $derived([
 			<h2>服务器</h2>
 			<span>{stats.platform}　Node.js {stats.version}</span>
 			<span>服务已运行 {Math.floor(stats.uptime / 86400)} 天 {Math.floor(stats.uptime / 3600) % 24} 时 {Math.floor(stats.uptime / 60) % 60} 分</span>
-			<button type="button" disabled={updating} onclick={update}>
-				<RefreshCw size="1.1em" aria-hidden="true"/>刷新
-			</button>
 		</header>
 		<div class="monitor-grid">
 			{#each resources as item (item.label)}

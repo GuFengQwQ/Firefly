@@ -3,6 +3,7 @@ import {
 	ArrowUpRight,
 	Copy,
 	Download,
+	Expand,
 	FileText,
 	FolderInput,
 	History,
@@ -17,6 +18,7 @@ import {
 } from "lucide-svelte";
 import { onMount } from "svelte";
 import { postPath } from "../../utils/post-path";
+import ArtViewer from "./ArtViewer.svelte";
 import { api, type Post, toast } from "./client";
 import EditorPreview from "./EditorPreview.svelte";
 import { downloadMarkdown } from "./editor-files";
@@ -24,8 +26,13 @@ import RemoveDialog from "./RemoveDialog.svelte";
 import SeriesDialog from "./SeriesDialog.svelte";
 import { blogUrl } from "./urls";
 import "./social.css";
+import "./archive-desk.css";
 
+const mobile = document.documentElement.dataset.device === "mobile";
 const tabs = ["全部", "已发布", "草稿"];
+let currentId = $state<number>();
+let picture = $state(false);
+let failed = $state("");
 let tab = $state(0);
 let query = $state("");
 let items = $state.raw<Post[]>([]);
@@ -63,6 +70,28 @@ const results = $derived(
 );
 const date = (iso: string) =>
 	new Date(iso).toLocaleString("zh-CN", { hour12: false });
+const current = $derived(
+	results.find((item) => item.id === currentId) ?? results[0],
+);
+const covers = $derived(
+	results
+		.filter((item) => item.image && item.image !== "api")
+		.map((item) => ({
+			src: item.image,
+			name: item.title,
+			detail: postPath(item.slug),
+		})),
+);
+const coverIndex = $derived(
+	covers.findIndex((image) => image.detail === postPath(current?.slug ?? "")),
+);
+const excerpt = $derived.by(() => {
+	if (!current || current.description) return "";
+	// The list response includes the raw Markdown. Only read its opening lines.
+	const { body } = current;
+	const opening = body.slice(0, 340).trim();
+	return opening && body.length > 340 ? `${opening}…` : opening;
+});
 
 async function load() {
 	error = "";
@@ -100,6 +129,10 @@ async function remove(item: Post) {
 	busy = true;
 	try {
 		await api(`/posts/${item.id}`, { method: "DELETE" });
+		if (current?.id === item.id) {
+			const i = results.indexOf(item);
+			currentId = (results[i + 1] ?? results[i - 1])?.id;
+		}
 		items = items.filter((candidate) => candidate.id !== item.id);
 		toast("文章已删除");
 	} catch (e) {
@@ -153,6 +186,7 @@ async function restore() {
 }
 </script>
 
+{#if mobile}
 <div class="stack">
 	<div class="toolbar">
 		<label class="social-search article-search">
@@ -219,10 +253,117 @@ async function restore() {
 		</div>
 	{/if}
 </div>
+{:else}
+<section class="archive-desk post-desk" aria-label="文章档案">
+	<header class="desk-strip">
+		<div class="desk-tabs" role="group" aria-label="筛选文章">
+			{#each tabs as label,i}
+				<button aria-pressed={i===tab} onclick={()=>{tab=i;currentId=undefined}}>
+					{label}<small>{counts[i]}</small>
+				</button>
+			{/each}
+		</div>
+		<label class="desk-query">
+			<Search size={18}/>
+			<input type="search" placeholder="搜索标题、路径、分类、标签" aria-label="搜索文章" bind:value={query} oninput={()=>currentId=undefined}/>
+		</label>
+		<button class="desk-command" disabled={busy || loading || !!error} onclick={()=>series.open()}><Layers/>管理系列</button>
+		<a class="desk-command highlighted" href="#editor" title="写文章或导入 Markdown"><Plus/>写文章</a>
+	</header>
+	<div class="desk-sheets">
+		<aside class="desk-index">
+			<div class="index-label"><i></i>{tab===2?"草稿箱":"文章列表"}<b>{results.length}</b></div>
+			{#key tab+"-"+needle}
+			<div class="index-rows" aria-busy={loading}>
+				{#each results as item (item.id)}
+					<button class="index-entry" aria-pressed={current?.id===item.id} title={item.title} onclick={()=>currentId=item.id}>
+						<span class="index-icon">
+							<FileText/>
+							{#if item.image && item.image!=="api"}
+								{#key item.image}<img src={item.image} loading="lazy" alt="" referrerpolicy="no-referrer" onerror={(e)=>e.currentTarget.setAttribute("hidden","")}/>{/key}
+							{/if}
+						</span>
+						<span class="index-line">
+							<strong>{item.title}</strong>
+							<small>{item.category || "未分类"} · <time datetime={item.updated}>{date(item.updated).split(" ")[0]}</time></small>
+						</span>
+						{#if item.pinned}<Pin class="index-pin" aria-label="置顶"/>{/if}
+						{#if item.draft}<span class="index-state">草稿</span>{/if}
+					</button>
+				{/each}
+			</div>
+			{/key}
+		</aside>
+		<article class="panel desk-paper">
+			{#if error}
+				<div class="desk-message" role="alert">{error}<button onclick={load}>重新加载</button></div>
+			{:else if loading}
+				<div class="desk-message" role="status">正在加载文章…</div>
+			{:else if current}
+				{@const item=current}
+				{#key item.id}
+				<div class="paper-scroll">
+					<header class="paper-title">
+						<div class="paper-code"><span>{item.draft?"草稿":"已发布"}</span>{#if item.pinned}<Pin size={15}/>置顶{/if}<small>#{String(item.id).padStart(4,"0")}</small></div>
+						<h2><a href={"#editor/"+item.id}>{item.title}</a></h2>
+						<div class="paper-meta"><span>{item.category || "未分类"}</span><time datetime={item.updated}>更新于 {date(item.updated)}</time></div>
+					</header>
+					<div class="paper-text">
+						{#if coverIndex>=0 && item.image!==failed}
+							<button class="paper-cover" aria-label={"预览封面 "+item.title} onclick={()=>picture=true}>
+								<img src={item.image} alt="" referrerpolicy="no-referrer" onerror={()=>failed=item.image}/>
+								<Expand size={18}/>
+							</button>
+						{/if}
+						{#if item.description}
+							<p>{item.description}</p>
+						{:else if excerpt}
+							<div class="paper-excerpt">
+								<h3>正文节选</h3>
+								<p>{excerpt}</p>
+							</div>
+						{/if}
+						<dl class="paper-info">
+							{#if item.series}
+								<div><dt>系列</dt><dd><button title="管理系列" disabled={busy} onclick={()=>series.open(undefined,item.series)}><Layers/>{item.series}</button></dd></div>
+							{/if}
+							{#if item.tags.length}
+								<div><dt>标签</dt><dd>{#each item.tags as tag}<span>{tag}</span>{/each}</dd></div>
+							{/if}
+							<div><dt>路径</dt><dd>
+								{#if item.draft}{postPath(item.slug)}
+								{:else}<a href={blogUrl(postPath(item.slug))} target="_blank" rel="noopener noreferrer" aria-label={"查看文章 "+item.title}>{postPath(item.slug)}<ArrowUpRight/></a>{/if}
+							</dd></div>
+							{#if !item.draft && item.published}
+								<div><dt>发布</dt><dd><time datetime={item.published}>{date(item.published)}</time></dd></div>
+							{/if}
+							<div><dt>原文</dt><dd><button onclick={()=>downloadMarkdown(item)}><Download/>导出 Markdown</button></dd></div>
+						</dl>
+					</div>
+				</div>
+				<footer class="paper-tools">
+					<button class="erase" title="删除文章" aria-label={"删除文章 "+item.title} disabled={busy}
+						onclick={()=>removal.confirmRemoval("删除「"+item.title+"」及其历史版本？",()=>remove(item))}><Trash2/></button>
+					<button title="移动文章" aria-label={"移动文章 "+item.title} disabled={busy} onclick={()=>series.open(item)}><FolderInput/>移动</button>
+					<button title="历史版本" aria-label={"历史版本 "+item.title} disabled={busy} onclick={()=>viewHistory(item)}><History/>历史版本</button>
+					{#if !item.draft}<button title="复制链接" aria-label={"复制链接 "+item.title} onclick={()=>copy(item)}><Copy/>复制链接</button>{/if}
+					<a class="highlighted" href={"#editor/"+item.id}><Pencil/>编辑</a>
+				</footer>
+				{/key}
+			{:else}
+				<div class="desk-message" role="status"><FileText/>{needle?"没有匹配的文章。":tab===2?"还没有草稿。":"暂无文章，写下第一篇吧。"}</div>
+			{/if}
+		</article>
+	</div>
+</section>
+{#if picture && coverIndex >= 0}
+	<ArtViewer items={covers} index={coverIndex} onclose={()=>picture=false}/>
+{/if}
+{/if}
 
 <RemoveDialog bind:this={removal}/>
 <SeriesDialog bind:this={series} {items} reload={load}/>
-<dialog class="social-dialog" bind:this={revisions} aria-labelledby="revisions-title"
+<dialog class="social-dialog archive-revisions" bind:this={revisions} aria-labelledby="revisions-title"
 	oncancel={(event) => { if (busy && confirmRestore) event.preventDefault(); }}
 	onclose={() => { selected = undefined; versions = []; }}>
 	<div class="stack">

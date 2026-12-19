@@ -22,7 +22,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 2
           persist-credentials: false
+      - name: Verify deploy and snapshot recovery with isolated fixtures
+        run: |
+          python3 -I -B deploy/test_snapshot.py
+          python3 -I -B deploy/test_sync_public.py
+          python3 -B -m unittest deploy.test_pull
       - uses: actions/setup-node@v7
         with:
           node-version: 24.22.3
@@ -34,6 +40,16 @@ jobs:
       - run: pnpm studio:check && pnpm type-check
       - run: pnpm studio:test
       - run: pnpm studio:smoke
+      # The first release carries the public snapshot taken over SSH. Its
+      # predecessor does not yet provide the read-only export route.
+      - name: Sync published Markdown and referenced public images
+        run: |
+          if git cat-file -e HEAD^:server/public-export.ts 2>/dev/null; then
+            python3 -I -B deploy/sync_public.py
+          else
+            test -s published/posts/segtree/segtree.md
+            echo 'Bootstrapping from the verified public export'
+          fi
       - name: Publish the tested Linux build
         env:
           GH_TOKEN: ${{ github.token }}

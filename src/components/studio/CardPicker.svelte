@@ -1,10 +1,17 @@
 <script lang="ts">
-import { ArrowLeft, Check, RotateCcw, Search } from "lucide-svelte";
+import { ArrowLeft, Check, RotateCcw, Search, ZoomIn } from "lucide-svelte";
 import { onMount, tick } from "svelte";
+import CardArt from "./CardArt.svelte";
 import { namecard, namecards } from "./namecards";
 
 let {
-	title, value, fallback, reset, banner = false, onselectcard, onclose,
+	title,
+	value,
+	fallback,
+	reset,
+	banner = false,
+	onselectcard,
+	onclose,
 }: {
 	title: string;
 	value: string;
@@ -21,11 +28,18 @@ let grid: HTMLDivElement;
 let query = $state("");
 let group = $state("全部");
 let selected = $state("");
+let viewing = $state(false);
 const preview = $derived(namecard(selected || fallback));
-const matches = $derived(namecards.filter((item) =>
-	(group === "全部" || group === item.group) &&
-	[item.operator, item.name, item.group].join(" ").toLowerCase().includes(query.trim().toLowerCase())
-));
+const matches = $derived(
+	namecards.filter(
+		(item) =>
+			(group === "全部" || group === item.group) &&
+			[item.operator, item.name, item.group]
+				.join(" ")
+				.toLowerCase()
+				.includes(query.trim().toLowerCase()),
+	),
+);
 
 function apply(id: string) {
 	onselectcard(id);
@@ -37,7 +51,9 @@ onMount(async () => {
 	dialog.showModal();
 	await tick();
 	const active = grid.querySelector<HTMLElement>('[aria-pressed="true"]');
-	if (active) grid.scrollTop = active.offsetTop - (grid.clientHeight - active.clientHeight) / 2;
+	if (active)
+		grid.scrollTop =
+			active.offsetTop - (grid.clientHeight - active.clientHeight) / 2;
 });
 </script>
 
@@ -72,9 +88,12 @@ onMount(async () => {
 			</div>
 		</div>
 		<aside>
-			<div class="preview-image" class:banner style:--theme={preview.color}>
+			<button type="button" class="preview-image" class:banner style:--theme={preview.color}
+				aria-label={banner ? "预览好友横幅" : "预览个人名片"} aria-haspopup="dialog" title="查看大图"
+				data-sound="popup-open" onclick={()=>viewing=true}>
 				<img src={banner ? preview.banner : preview.image} alt={preview.name} draggable="false" />
-			</div>
+				<span><ZoomIn size={17}/></span>
+			</button>
 			<div class="caption" aria-live="polite">
 				<small>{preview.operator || preview.group}{selected === value && value ? "　/　当前使用" : ""}</small>
 				<strong>{preview.name}</strong>
@@ -83,9 +102,14 @@ onMount(async () => {
 	</div>
 	<footer>
 		<button type="button" data-sound="confirm" onclick={()=>apply(reset)}><RotateCcw size={17}/>{reset ? "恢复默认" : fallback ? "跟随默认" : "自动分配"}</button>
+		<button type="button" class="preview-compact" aria-label={banner ? "预览好友横幅" : "预览个人名片"}
+			aria-haspopup="dialog" data-sound="popup-open" onclick={()=>viewing=true}><ZoomIn size={17}/>大图</button>
 		<button type="button" data-sound="confirm" class="apply" disabled={!selected} onclick={()=>apply(selected)}>使用名片<Check size={20}/></button>
 	</footer>
 </dialog>
+{#if viewing}
+	<CardArt card={preview} {banner} choices={matches} onselectcard={apply} onclose={()=>viewing=false}/>
+{/if}
 
 <style>
 .card-picker {
@@ -123,7 +147,9 @@ label :global(svg){position:absolute;left:.8em}
 .card-picker :is(button,input):focus-visible{outline:2px solid #93830c;outline-offset:1px}
 aside{display:grid;align-content:center;gap:1.7em;min-height:0;padding:1.5em;overflow:auto;
 	background:url("../../assets/studio-settings/deco_settings_bg_contour.png") left top / 100% auto no-repeat,#272729;background-blend-mode:overlay;color:#eee}
-.preview-image{position:relative;aspect-ratio:532/204;border-bottom:.23em solid var(--theme);background:#1a1a1c}
+.preview-image{position:relative;cursor:zoom-in;min-width:0;aspect-ratio:532/204;border-bottom:.23em solid var(--theme);background:#1a1a1c}
+.preview-image span{position:absolute;bottom:4px;right:4px;padding:5px;display:grid;border-radius:50%;background:#161616c9;color:#fff}
+.preview-image:hover span{background:var(--highlight);color:var(--text)}
 .preview-image.banner{aspect-ratio:1380/312}
 .preview-image img{display:block;width:100%;height:100%;object-fit:contain}
 .caption{display:grid;gap:.5em;padding-left:1em;border-left:.22em solid var(--highlight)}
@@ -133,6 +159,8 @@ footer button{justify-content:center;gap:.6em;min-width:10em;padding:.68em 1.3em
 footer button.apply{background:var(--highlight);color:#191919;min-width:15em;justify-content:space-between}
 footer button.apply::before{content:"";flex:1;height:.27em;background:repeating-linear-gradient(-55deg,#2226 0 2px,transparent 2px 4px)}
 header button:hover,footer button:hover{filter:brightness(1.1)}
+footer .preview-compact{display:none}
+@media(max-height:470px){footer .preview-compact{display:flex}}
 @media(max-width:1000px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px),(max-height:470px){
 	.picker-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:.8em;padding:.8em}

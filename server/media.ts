@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import {
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	readdirSync,
 	statSync,
 	unlinkSync,
 } from "node:fs";
 import { open, rename, statfs, unlink } from "node:fs/promises";
-import { extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import type { Request, Response } from "express";
 import multer from "multer";
 import sharp from "sharp";
@@ -17,6 +18,9 @@ import {
 	type MediaKind,
 	mediaAccept,
 } from "../src/components/studio/media-types.ts";
+import potentialText from "../src/data/studio-potential.json" with {
+	type: "json",
+};
 import { HttpError, type StudioContext } from "./context.ts";
 import {
 	imageFiles,
@@ -24,6 +28,7 @@ import {
 	repositoryImages,
 	safeFolder,
 } from "./media-sources.ts";
+import { installProjectFiles } from "./project-files.ts";
 
 const defaults = { images: "articles", files: "attachments" };
 const pinned = [defaults.images, ...Object.values(artworkFolders)];
@@ -44,12 +49,26 @@ function parseKind(kind: unknown): MediaKind {
 }
 
 function parseFolder(name: unknown) {
-	if (typeof name !== "string" || !safeFolder.test(name.trim()))
+	if (
+		typeof name !== "string" ||
+		!safeFolder.test(name.trim()) ||
+		/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name.trim())
+	)
 		throw new HttpError(
 			400,
 			"文件夹名限 1 到 40 个字符，可使用中英文、数字、空格、短横线和下划线",
 		);
 	return name.trim();
+}
+
+function folderPath(input: unknown) {
+	if (
+		typeof input !== "string" ||
+		input.length > 512 ||
+		input.split("/").length > 16
+	)
+		throw new HttpError(400, "目录路径过长或无效");
+	return input.split("/").map(parseFolder).join("/");
 }
 
 function parseName(original: string, kind: MediaKind) {
@@ -100,6 +119,8 @@ function originalDetails({ folder, name, size }: RepositoryImage) {
 		},
 		url,
 	);
+	if (folder === artworkFolders.potential && Object.hasOwn(potentialText, name))
+		item.description = potentialText[name as keyof typeof potentialText];
 	if (
 		existsSync(join("dist/client/gallery-previews", folder, `${name}.webp`))
 	) {
@@ -217,6 +238,7 @@ async function uploadSpace(dest: string) {
 	);
 	return {
 		totalBytes,
+		usedBytes: Math.max(0, totalBytes - space.bavail * space.bsize),
 		availableBytes: Math.max(
 			0,
 			Math.min(totalBytes, space.bavail * space.bsize - diskReserve),
@@ -228,15 +250,37 @@ function insufficientSpace() {
 	return new HttpError(507, "磁盘空间不足，请清理空间并为系统预留 128 MiB");
 }
 
-export function installMedia({
-	app,
-	admin,
-	db,
-	dataDir,
-	settings,
-}: StudioContext) {
+export function installMedia(ctx: StudioContext) {
+	const { app, admin, db, dataDir, settings } = ctx;
 	const storage = join(dataDir, "uploads");
 	mkdirSync(storage, { recursive: true, mode: 0o700 });
+	if (!lstatSync(storage).isDirectory()) throw new Error("上传目录不可用");
+
+	// Resolve only registered media folders under persistent storage. Never
+	// follow a junction or symlink from there into a release or another volume.
+	function directory(kind: MediaKind, folder: string, create: boolean) {
+		let dir = storage;
+		for (const part of [parseKind(kind), ...folderPath(folder).split("/")]) {
+			dir = join(dir, part);
+			let entry = lstatSync(dir, { throwIfNoEntry: false });
+			if (!entry && create) {
+				mkdirSync(dir, { mode: 0o700 });
+				entry = lstatSync(dir);
+			}
+			if (!entry?.isDirectory()) throw new HttpError(404, "媒体目录不可用");
+		}
+		return dir;
+	}
+
+	// Files uploaded before nested folders were introduced stay in place.
+	function storedFile(item: MediaRow, name: string) {
+		let file = join(storage, name);
+		if (!lstatSync(file, { throwIfNoEntry: false }))
+			file = join(directory(item.kind, item.folder, false), name);
+		if (!lstatSync(file, { throwIfNoEntry: false })?.isFile())
+			throw new HttpError(404, "文件不存在");
+		return file;
+	}
 	// Recover stale, uncommitted files left by an abrupt process shutdown.
 	for (const entry of readdirSync(storage, { withFileTypes: true })) {
 		if (
@@ -256,12 +300,18 @@ export function installMedia({
 			"CREATE TABLE IF NOT EXISTS media (id TEXT PRIMARY KEY, kind TEXT, folder TEXT, name TEXT, " +
 			"size INTEGER, originalSize INTEGER, width INTEGER, height INTEGER, " +
 			"FOREIGN KEY(kind,folder) REFERENCES media_folders(kind,name));" +
+			"CREATE TABLE IF NOT EXISTS media_private (id TEXT PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE);" +
 			"CREATE INDEX IF NOT EXISTS media_folder ON media(kind,folder)",
 	);
 	const addFolder = db.prepare(
 		"INSERT OR IGNORE INTO media_folders(kind,name) VALUES (?,?)",
 	);
 	const repository = repositoryImages();
+	const copyProject = installProjectFiles(
+		ctx,
+		repository.values(),
+		originalDetails,
+	);
 	const originals = [...repository.values()].map(originalDetails);
 	for (const [kind, folder] of Object.entries(defaults))
 		addFolder.run(kind, folder);
@@ -308,7 +358,7 @@ export function installMedia({
 	});
 
 	function folderFor(kind: MediaKind, input: unknown) {
-		const folder = parseFolder(input ?? defaults[kind]);
+		const folder = folderPath(input ?? defaults[kind]);
 		if (
 			!db
 				.prepare("SELECT 1 FROM media_folders WHERE kind=? AND name=?")
@@ -326,7 +376,11 @@ export function installMedia({
 
 	admin.post("/media/folders", (req, res) => {
 		const kind = parseKind(req.body?.kind);
-		const folder = parseFolder(req.body?.folder);
+		const parent =
+			req.body?.parent == null ? "" : folderFor(kind, req.body.parent);
+		const name = parseFolder(req.body?.folder);
+		const folder = folderPath(parent ? `${parent}/${name}` : name);
+		directory(kind, folder, true);
 		if (!addFolder.run(kind, folder).changes)
 			throw new HttpError(409, "此文件夹已存在");
 		res.status(201).json({ folder });
@@ -374,13 +428,28 @@ export function installMedia({
 		const folder = folderFor(kind, req.query.folder);
 		if (busy) throw new HttpError(429, "正在处理上一个文件，请稍后重试");
 		const id = randomUUID();
-		const target = join(storage, id);
+		const target = join(directory(kind, folder, true), id);
 		const tempName = `.upload-${id}.part`;
 		let item: FileMedia;
 		busy = true;
 		try {
-			const file = await receiveFile(req, res, kind, storage, tempName);
-			const name = file.originalname;
+			// Only an explicit authenticated POST can turn a private project
+			// resource into a public copy. Use the same staging/decoder as uploads.
+			const fromProject = req.is("application/json");
+			if (fromProject) {
+				if (typeof req.body?.source !== "string")
+					throw new HttpError(400, "请选择项目文件");
+				parseName(basename(req.body.source), kind);
+			}
+			const file = fromProject
+				? await copyProject(
+						req.body.source,
+						join(storage, tempName),
+						(await uploadSpace(storage)).availableBytes,
+					)
+				: await receiveFile(req, res, kind, storage, tempName);
+			if (!file.size) throw new HttpError(400, "文件不能为空");
+			const name = parseName(file.originalname, kind);
 			let info: Pick<MediaRow, "width" | "height" | "size"> = {
 				width: null,
 				height: null,
@@ -407,18 +476,32 @@ export function installMedia({
 				originalSize: file.size,
 				...info,
 			});
-			db.prepare(
-				"INSERT INTO media(id,kind,folder,name,size,originalSize,width,height) VALUES (?,?,?,?,?,?,?,?)",
-			).run(
-				id,
-				kind,
-				folder,
-				name,
-				info.size,
-				file.size,
-				info.width,
-				info.height,
-			);
+			db.exec("BEGIN IMMEDIATE");
+			try {
+				db.prepare(
+					"INSERT INTO media(id,kind,folder,name,size,originalSize,width,height) VALUES (?,?,?,?,?,?,?,?)",
+				).run(
+					id,
+					kind,
+					folder,
+					name,
+					info.size,
+					file.size,
+					info.width,
+					info.height,
+				);
+				if (
+					fromProject &&
+					/^(?:src\/assets\/studio-|public\/studio-cards\/)/i.test(
+						req.body.source,
+					)
+				)
+					db.prepare("INSERT INTO media_private(id) VALUES (?)").run(id);
+				db.exec("COMMIT");
+			} catch (error) {
+				db.exec("ROLLBACK");
+				throw error;
+			}
 		} catch (error) {
 			// Multer also cleans up on abort. Include the predetermined path here
 			// for filesystem errors where it never returned a file descriptor.
@@ -445,7 +528,10 @@ export function installMedia({
 			!textTypes.includes(extname(item.name).toLowerCase())
 		)
 			throw new HttpError(415, "此文件仅提供下载");
-		const prefix = await readPrefix(join(storage, `${item.id}.bin`), 32 * 1024);
+		const prefix = await readPrefix(
+			storedFile(item, `${item.id}.bin`),
+			32 * 1024,
+		);
 		res.json({
 			text: prefix.toString("utf8"),
 			truncated: item.size > prefix.length,
@@ -454,11 +540,16 @@ export function installMedia({
 
 	admin.delete("/media/:id", async (req, res) => {
 		const item = getItem(req.params.id);
-		const target = join(storage, item.id);
-		await unlink(target + (item.kind === "images" ? ".webp" : ".bin"));
+		const target = storedFile(
+			item,
+			item.id + (item.kind === "images" ? ".webp" : ".bin"),
+		);
+		await unlink(target);
 		db.prepare("DELETE FROM media WHERE id=?").run(item.id);
 		if (item.kind === "images")
-			await unlink(`${target}.thumb.webp`).catch(() => {});
+			await unlink(join(dirname(target), `${item.id}.thumb.webp`)).catch(
+				() => {},
+			);
 		res.json({ deleted: true });
 	});
 
@@ -475,6 +566,9 @@ export function installMedia({
 		if (item.kind === "files")
 			res.attachment(item.name).type("application/octet-stream");
 		else res.type("image/webp");
-		res.sendFile(req.params.name, { root: storage, maxAge: "1h" });
+		res.sendFile(storedFile(item, req.params.name), {
+			dotfiles: "allow",
+			maxAge: "1h",
+		});
 	});
 }

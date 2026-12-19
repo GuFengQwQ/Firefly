@@ -10,7 +10,6 @@
 .system-panel section + section { margin-top: 1.6em; }
 .system-panel header,
 .system-panel h2,
-.system-panel button,
 .monitor-card h3,
 .monitor-reading {
 	display: flex;
@@ -52,21 +51,6 @@
 .watch-module .system-panel header span + span {
 	border-inline-start: 1px solid var(--line);
 	padding-inline-start: 1em;
-}
-.system-panel button {
-	justify-content: center;
-	gap: .52em;
-	height: 2.45em;
-	min-width: 6.2em;
-	font-size: .94em;
-	font-weight: 600;
-	color: var(--ink);
-	background: var(--soft);
-	clip-path: var(--notch);
-}
-.system-panel button:is(:hover, :focus-visible) {
-	background: var(--accent);
-	color: var(--on-accent);
 }
 .monitor-grid {
 	display: grid;
@@ -150,12 +134,7 @@
 }
 a.monitor-card .monitor-reading svg { align-self: center; }
 @container monitor (width < 485px) {
-	.watch-module .system-panel header span {
-		order: 1;
-		flex: 1 0 auto;
-	}
-	.watch-module .system-panel header span:first-of-type { flex: 0 1 auto; }
-	.watch-module .system-panel h2 { flex: 1 0 50%; }
+	.watch-module .system-panel h2 { flex-basis: 100%; }
 	.monitor-card h3 small { display: none; }
 	.watch-module article.monitor-card .monitor-reading { flex-direction: column; }
 	.watch-module .monitor-reading strong { font-size: 8cqi; }
@@ -165,8 +144,7 @@ a.monitor-card .monitor-reading svg { align-self: center; }
 /* The phone version keeps the Material palette, shapes and tap targets. */
 .phone .system-panel section { font-size: 16px; }
 .phone .system-panel header { gap: .5em; }
-.phone .system-panel header span { order: 1; flex-basis: 100%; }
-.phone .system-panel button { min-height: 48px; border-radius: 25px; }
+.phone .system-panel header span { flex-basis: 100%; }
 .phone .monitor-card h3 { font-size: 1.12em; }
 .phone .monitor-card h3 small { display: none; }
 .phone .monitor-reading strong { font-size: 2.38em; }

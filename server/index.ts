@@ -9,6 +9,7 @@ import { installMedia } from "./media.ts";
 import { origins } from "./origins.ts";
 import { createPageCache } from "./page-cache.ts";
 import { installPosts } from "./posts.ts";
+import { installPublicExport } from "./public-export.ts";
 import { installSearch } from "./search.ts";
 import { installSettings } from "./settings.ts";
 import { installSocial, listPublicFriends } from "./social.ts";
@@ -67,8 +68,10 @@ secureApi(
 	process.env.FIREFLY_USERNAME,
 	consoleUrl,
 	challenge,
+	process.env.FIREFLY_EXTRA_ADMINS,
 );
 delete process.env.FIREFLY_PASSWORD;
+delete process.env.FIREFLY_EXTRA_ADMINS;
 admin.use(express.json({ limit: "3mb", inflate: false }));
 const pageCache = createPageCache(origin);
 admin.use(pageCache.invalidate);
@@ -91,6 +94,7 @@ installAppearance(ctx);
 installSocial(ctx);
 installMedia(ctx);
 const catalog = await installPosts(ctx);
+installPublicExport(ctx);
 installSearch(app, catalog.posts);
 globalThis.__firefly = {
 	...catalog,

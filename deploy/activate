@@ -116,7 +116,7 @@ def activate(sha, source):
         return
     prepare(pending, target)
     switch(target)
-    if not healthy(sha, 100):
+    if not healthy(sha, 700):
         if old and old != target:
             switch(old)
             if not healthy(old.name, 90):

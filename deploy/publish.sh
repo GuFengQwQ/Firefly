@@ -23,10 +23,22 @@ if [[ -n "$(git ls-remote "$url" refs/heads/swas-build)" ]]; then
     previous=$(git show FETCH_HEAD:.release-run)
     if (( previous >= GITHUB_RUN_NUMBER )); then exit 0; fi
 fi
+# Keep a normal pull sufficient for getting the public mirror. The second
+# index only stages published/, never build output or unrelated source edits.
+git config user.name 'github-actions[bot]'
+git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+export GIT_INDEX_FILE="$RUNNER_TEMP/public.index"
+git read-tree "$GITHUB_SHA"
+git -c core.autocrlf=false add -A -f -- published/
+source_sha=$GITHUB_SHA
+if ! git diff-index --cached --quiet "$GITHUB_SHA" -- published/; then
+    source_sha=$(git commit-tree "$(git write-tree)" -p "$GITHUB_SHA" -m "content: sync published posts and images")
+fi
+
 # A separate index prevents old assets and unrelated files from leaking into the build.
 export GIT_INDEX_FILE="$RUNNER_TEMP/swas.index"
 git read-tree --empty
-printf '%s\n' "$GITHUB_SHA" > .release-sha
+printf '%s\n' "$source_sha" > .release-sha
 printf '%s\n' "$GITHUB_REF" > .release-ref
 printf '%s\n' "$GITHUB_RUN_NUMBER" > .release-run
 git -c core.autocrlf=false add -f -- dist server src public package.json tsconfig.json pnpm-lock.yaml pnpm-workspace.yaml .release-sha .release-ref .release-run
@@ -34,7 +46,6 @@ if git ls-files | grep -Ei '(^|/)(\.env($|\.)|node_modules/|\.firefly)|\.(sqlite
     echo 'Unexpected private or dependency file in build'
     exit 1
 fi
-git config user.name 'github-actions[bot]'
-git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-commit=$(git commit-tree "$(git write-tree)" "${parent[@]}" -m "Build $GITHUB_SHA ($GITHUB_RUN_NUMBER)")
-git push "$url" "$commit:refs/heads/swas-build"
+commit=$(git commit-tree "$(git write-tree)" "${parent[@]}" -m "Build $source_sha ($GITHUB_RUN_NUMBER)")
+# Never advance the release if the source branch moved during synchronization.
+git push --atomic "$url" "$source_sha:$GITHUB_REF" "$commit:refs/heads/swas-build"

@@ -471,6 +471,7 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			false,
 		);
 		if (view === "images" || view === "files") {
+			await expect(body.locator(".upload")).not.toHaveAttribute("title");
 			await expect(body.locator(".upload")).toHaveText(
 				/^\s*\d+(\.\d+)?G\/\d+(\.\d+)?G\s*$/,
 			);
@@ -497,8 +498,41 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await body.getByRole("searchbox").fill("祀·潜能五");
 			await expect(body.locator(".asset")).toHaveCount(1);
 			await expect(body.locator(".asset .open")).toBeInViewport();
-			// Escape belongs to the search field until focus leaves it.
-			await body.getByRole("searchbox").blur();
+			const n = await page.evaluate(() => window.testCues.length);
+			await body.locator(".asset .open").click();
+			const photo = page.getByRole("dialog", { name: "图片预览" });
+			await expect(photo.locator("img.ready")).toBeVisible();
+			await expect
+				.poll(() => page.evaluate(() => window.testCues.length))
+				.toBeGreaterThan(n);
+			await photo.getByRole("button", { name: "翻转查看背面" }).click();
+			await expect(
+				photo.getByRole("region", { name: "图片说明" }),
+			).toContainText("潇洒人间，不染烟尘。");
+			await page.keyboard.press("Escape");
+			await expect(
+				photo.getByRole("button", { name: "放大查看" }),
+			).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(photo).toBeHidden();
+			await expect(body).toHaveClass(/expanded/);
+		}
+		if (view === "files") {
+			await body.getByRole("button", { name: "新建文件夹" }).click();
+			const create = page.getByRole("dialog", { name: "新建附件文件夹" });
+			await create.getByLabel("文件夹名称").fill("竞赛");
+			await create.getByRole("button", { name: "创建", exact: true }).click();
+			await expect(body.locator(".wiki-path .path-current")).toHaveText(
+				"uploads/files/attachments/竞赛",
+			);
+			await body.getByRole("button", { name: "上一级" }).click();
+			await expect(body.locator(".subfolder")).toHaveText("竞赛");
+			await body.getByRole("button", { name: "项目根目录" }).click();
+			await body.locator(".subfolder[title=src]").click();
+			await expect(body.locator(".subfolder[title=assets]")).toBeVisible();
+			await body.locator(".subfolder[title=assets]").click();
+			await body.locator(".subfolder[title=studio-potential]").click();
+			await expect(body.locator(".asset")).toHaveCount(112);
 		}
 		if (view === "friends") {
 			const application = body.locator(".switch-list");
@@ -606,6 +640,7 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await library.getByLabel("搜索当前文件夹").fill("祀·潜能五");
 			await library.locator(".asset .primary").click();
 			await expect(wallpaper).toHaveJSProperty("naturalWidth", 2048);
+			await expect(wallpaper).toHaveJSProperty("naturalHeight", 1152);
 			await body.getByLabel("虚化", { exact: true }).fill("12");
 			await body.getByRole("button", { name: "保存外观" }).click();
 			await expect(page.getByText("已保存后台外观")).toBeVisible();
@@ -635,8 +670,11 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 				location.hash = "editor/1";
 			});
 			await expect(body.locator(".article-title")).not.toHaveValue("");
-			await body.locator(".tune").click();
-			await body.locator(".tune").click();
+			await body.getByRole("button", { name: "文章设置", exact: true }).click();
+			const settings = page.getByRole("dialog", { name: "文章设置" });
+			await expect(settings).toBeVisible();
+			await settings.getByRole("button", { name: "完成设置" }).click();
+			await expect(settings).toBeHidden();
 			await page.locator(".dial-head button").focus();
 		}
 		if (view === "status") {
@@ -657,11 +695,9 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 					}),
 				)
 				.toBe(true);
-			const n = await page.evaluate(() => window.testCues.length);
-			await body.getByRole("button", { name: "刷新", exact: true }).click();
-			await expect
-				.poll(() => page.evaluate(() => window.testCues.length))
-				.toBe(n + 1);
+			await expect(
+				body.getByRole("button", { name: "刷新", exact: true }),
+			).toHaveCount(0);
 			samples.length = 0;
 			await expect.poll(() => samples.length).toBeGreaterThanOrEqual(3);
 			const elapsed = samples.at(-1) - samples.at(-3);

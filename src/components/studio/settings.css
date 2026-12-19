@@ -51,6 +51,18 @@
 .settings-panel .config-actions { gap: 10px }
 .settings-panel .config-actions [role=status] { margin-right:auto; font-size:.88em; color:var(--muted) }
 .settings-panel .reset-hint { display:none }
+.settings-panel .picture-actions { display:flex;gap:.4em;align-items:center }
+.settings-panel .picture-preview {
+	display:grid;
+	place-items:center;
+	width:var(--height,44px);
+	min-width:30px;
+	aspect-ratio:1;
+	border-radius:50%;
+	background:var(--soft);
+	cursor:zoom-in;
+}
+.settings-panel .picture-preview:hover { background:var(--accent); color:var(--on-accent) }
 
 .watch-module .panel.settings-panel {
 	--ink: #f9f8f6;
@@ -579,7 +591,8 @@
 .phone .config-item input[type=range] { min-height:44px; width:100% }
 .phone .config-item.picture { display:grid; grid-template-columns:minmax(0,1fr) auto }
 .phone .config-item.picture :is(input,textarea) { grid-column:1/-1 }
-.phone .config-item.picture .config-button { grid-column:2; grid-row:1; align-self:center; padding-inline:12px }
+.phone .config-item.picture .picture-actions { grid-column:2; grid-row:1; align-self:center }
+.phone .config-item.picture .config-button { padding-inline:12px }
 .phone .config-actions {
 	display:grid;
 	grid-template-columns:repeat(3,minmax(0,1fr));

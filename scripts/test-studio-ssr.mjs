@@ -305,6 +305,7 @@ test("blog and console have separate hosts and login origins", {
 	assert.equal(picture.status, 200);
 	assert.equal(picture.headers["content-type"], "image/webp");
 	assert.equal((await visit(blog, card)).status, 404);
+	assert.equal((await visit(panel, "/api/public/export")).status, 200);
 	assert.equal((await visit(panel, "/api/public/login-display")).status, 200);
 	assert.equal(
 		(await visit(blog, "/admin/")).headers.location,

@@ -1,0 +1,23 @@
+[Unit]
+Description=Check and snapshot GuFengQwQ content before loading a release
+
+[Service]
+Type=oneshot
+User=gufeng-blog
+Group=gufeng-blog
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/gufeng/snapshot.py
+TimeoutStartSec=10min
+UMask=0077
+MemoryMax=192M
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/var/backups/gufeng-studio
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=

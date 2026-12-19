@@ -1,2 +1,4 @@
 *.js linguist-language=astro
 * text=auto eol=lf
+# The published copy preserves Markdown hard line breaks from the server.
+published/posts/**/*.md whitespace=-blank-at-eol

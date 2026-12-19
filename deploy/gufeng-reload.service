@@ -3,4 +3,6 @@ Description=Restart the GuFengQwQ blog for a release change
 
 [Service]
 Type=oneshot
+TimeoutStartSec=11min
+ExecStart=/usr/bin/systemctl start gufeng-snapshot.service
 ExecStart=/usr/bin/systemctl restart gufeng-blog.service

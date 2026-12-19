@@ -245,7 +245,7 @@ onMount(() => {
 {#snippet panel(stats: Status)}
 	{#key view}
 		{#if view === "status"}
-			<Monitor {stats} {refresh}/>
+			<Monitor {stats}/>
 		{:else if view === "editor"}
 			{#await import("./Editor.svelte")}
 				<div class="empty">正在加载编辑器…</div>

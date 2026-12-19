@@ -1,7 +1,7 @@
 <script lang="ts">
 import {
-	ArrowLeft,
 	ArrowDownNarrowWide,
+	ArrowLeft,
 	ArrowUpNarrowWide,
 	ArrowUpRight,
 	ChevronLeft,
@@ -13,8 +13,10 @@ import {
 	Plus,
 	Search,
 	Trash2,
+	ZoomIn,
 } from "lucide-svelte";
 import { onMount } from "svelte";
+import ArtViewer from "./ArtViewer.svelte";
 import { savedDisplay } from "./appearance";
 import { api, toast } from "./client";
 import FriendDialog from "./FriendDialog.svelte";
@@ -36,6 +38,10 @@ let error = $state("");
 let sort = $state("weight");
 let reversed = $state(false);
 let reviewing = $state(false);
+let viewing = $state<{
+	items: { src: string; name: string; detail: string }[];
+	index: number;
+}>();
 let applications = $state<Comment[]>([]);
 let total = $state(0);
 let page = $state(1);
@@ -61,6 +67,23 @@ const ordered = $derived.by(() => {
 		sorted.sort((a, b) => Number(b.enabled) - Number(a.enabled));
 	return reversed ? sorted.reverse() : sorted;
 });
+
+function viewBanner(id: number) {
+	const list = reviewing
+		? applications.flatMap(({ id, friend }) =>
+				friend ? [{ id, title: friend.title, card: "" }] : [],
+			)
+		: mobile
+			? results
+			: ordered;
+	viewing = {
+		index: list.findIndex((item) => item.id === id),
+		items: list.map((item) => {
+			const art = friendCard(item.id, item.card, $savedDisplay.friendCard);
+			return { src: art.banner, name: item.title, detail: art.name };
+		}),
+	};
+}
 
 async function requests(next = page): Promise<void> {
 	const active = ++request;
@@ -99,8 +122,13 @@ onMount(() => {
 	void load();
 	if (!mobile) void requests();
 	const back = (event: KeyboardEvent) => {
-		if (reviewing && event.key === "Escape" && !event.defaultPrevented &&
-			!event.isComposing && !document.querySelector("dialog[open]")) {
+		if (
+			reviewing &&
+			event.key === "Escape" &&
+			!event.defaultPrevented &&
+			!event.isComposing &&
+			!document.querySelector("dialog[open]")
+		) {
 			event.preventDefault();
 			reviewing = false;
 		}
@@ -142,6 +170,14 @@ async function change(friend: Friend, action: "toggle" | "delete") {
 	}
 }
 </script>
+
+{#snippet bannerTitle(id: number, title: string)}
+	<div class="banner-title">
+		<h3 {title}>{title}</h3>
+		<button type="button" data-sound="popup-open" aria-haspopup="dialog" title="预览好友横幅"
+			aria-label={`预览${title}的好友横幅`} onclick={()=>viewBanner(id)}><ZoomIn size="1.1em"/></button>
+	</div>
+{/snippet}
 
 {#if mobile}
 <div class="stack">
@@ -191,6 +227,8 @@ async function change(friend: Friend, action: "toggle" | "delete") {
 						</div>
 					</div>
 					<div class="social-actions">
+						<button class="btn" type="button" aria-label={`预览${item.title}的好友横幅`} aria-haspopup="dialog"
+							onclick={() => viewBanner(item.id)}><ZoomIn size={16}/></button>
 						<button class="btn" onclick={() => editor.open(item)} disabled={saving}><Pencil size={16} />编辑</button>
 						<button class="btn" onclick={() => change(item, "toggle")} disabled={saving}>
 							{#if item.enabled}<EyeOff size={16} />隐藏{:else}<Eye size={16} />展示{/if}
@@ -239,7 +277,7 @@ async function change(friend: Friend, action: "toggle" | "delete") {
 					<article class="friend-card application" style:--theme={card.color} style:--banner={'url("'+card.banner+'")'}>
 						<div class="friend-avatar" aria-hidden="true">{Array.from(comment.friend.title)[0]}</div>
 						<div class="friend-meta">
-							<h3>{comment.friend.title}</h3>
+							{@render bannerTitle(comment.id, comment.friend.title)}
 							<p title={comment.body}>{comment.friend.desc || comment.body}</p>
 							<div><span class="friend-state">评论 #{comment.id}</span>
 								<a href={comment.friend.siteurl} target="_blank" rel="noreferrer">{comment.friend.siteurl}</a>
@@ -259,13 +297,13 @@ async function change(friend: Friend, action: "toggle" | "delete") {
 						{Array.from(item.title)[0]}
 						{#key item.imgurl}
 							{#if item.imgurl}
-								<img src={item.imgurl} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={(e)=>e.currentTarget.hidden=true}/>
+								<img src={item.imgurl} alt="" loading="lazy" referrerpolicy="no-referrer" onerror={(e)=>e.currentTarget.setAttribute("hidden", "")}/>
 							{/if}
 						{/key}
 						<small>权重 {item.weight}</small>
 					</div>
 					<div class="friend-meta">
-						<h3 title={item.title}>{item.title}</h3>
+						{@render bannerTitle(item.id, item.title)}
 						<p title={item.desc || item.siteurl}>{item.desc || item.siteurl}</p>
 						<div>
 							<span class="friend-state">{item.enabled?"已展示":"已隐藏"}</span>
@@ -320,8 +358,18 @@ async function change(friend: Friend, action: "toggle" | "delete") {
 {/if}
 <FriendDialog bind:this={editor} onsaved={saved} />
 <RemoveDialog bind:this={removal} />
+{#if viewing}
+	<ArtViewer items={viewing.items} index={viewing.index} onclose={()=>viewing=undefined}/>
+{/if}
 
 <style>
+	.friend-meta .banner-title { margin:0; gap:.55em }
+	.banner-title button {
+		display:grid; place-items:center; cursor:zoom-in; flex:none;
+		width:max(24px,1.7em); aspect-ratio:1; border-radius:50%;
+		background:#15151599; color:white;
+	}
+	.banner-title button:hover { background:var(--yellow); color:#191919 }
 	.public-link, .site { color: var(--muted); font-size: 0.84rem; }
 	.public-link { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
 	.public-link:hover { color: var(--ink); }
