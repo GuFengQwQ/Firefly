@@ -135,6 +135,7 @@ async function checkEntry(page) {
 	const recovery = page.getByRole("dialog", { name: "忘记密码" });
 	const pig = recovery.getByRole("img", { name: "🐖" });
 	await expect(pig).toBeVisible();
+	await expect(recovery.locator("p")).toHaveCount(0);
 	await expect
 		.poll(() => pig.evaluate((el) => el.naturalWidth))
 		.toBeGreaterThan(0);
