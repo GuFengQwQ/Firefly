@@ -61,11 +61,11 @@ let data = $state<MediaListing>({ folders: [], items: [], folder: "" });
 let project = $state.raw<ProjectListing>();
 let shortcuts = $state<string[]>([]);
 let shortcutError = $state("");
-const currentPath = $derived(project ? project.path || "项目根目录" : data.folder);
-const currentName = $derived(currentPath.split("/").at(-1));
 const isRoot = $derived(project?.path === "");
+const rootPath = $derived(project?.path ?? (data.folder ? `uploads/${library}/${data.folder}` : ""));
+const trail = $derived(rootPath ? rootPath.split("/") : []);
+const currentName = $derived(trail.at(-1) ?? (isRoot ? "项目根目录" : ""));
 const other = $derived(images ? "files" : "images");
-const canGoUp = $derived(!isRoot);
 const activeMedia = $derived(project?.items ?? data.items);
 let query = $state("");
 function matches(name: string) {
@@ -81,7 +81,25 @@ const children = $derived(
 );
 const mounts = $derived(project?.path === "uploads" ? ([library, other] as MediaKind[]).filter(k =>
 	(!onPick || k === mode) && matches(k === "images" ? "images 图片库" : "files 自定义文件")) : []);
-const rootPath = $derived(project ? currentPath : "uploads/" + library + "/" + data.folder);
+let pathBar = $state<HTMLDivElement>();
+let pathWidth = $state(0);
+let clippedStart = $state(false);
+let clippedEnd = $state(false);
+
+function updatePathEdges() {
+	if (!pathBar) return;
+	const { scrollLeft, scrollWidth, clientWidth } = pathBar;
+	clippedStart = scrollLeft > 1;
+	clippedEnd = scrollWidth - clientWidth - scrollLeft > 1;
+}
+
+// Reveal the current folder after navigation or resizing the dial. The rest
+// of the path remains scrollable without moving the grid or the folder list.
+$effect(() => {
+	if (!pathBar || !pathWidth) return;
+	pathBar.scrollLeft = rootPath ? pathBar.scrollWidth : 0;
+	updatePathEdges();
+});
 let viewer = $state.raw<{ files: FileMedia[]; index: number }>();
 let parent = $state("");
 let publishDialog: HTMLDialogElement;
@@ -291,11 +309,10 @@ async function browse(dir: string) {
 	}
 }
 
-function goUp() {
-	const next = currentPath.split("/").slice(0,-1).join("/");
-	if (project) void browse(next);
-	else if (next) chooseFolder(next);
-	else void browse("uploads/" + library);
+function openAncestor(depth: number) {
+	// uploads/<kind> is a virtual mount. Only folders below it are writable.
+	if (!project && depth > 2) chooseFolder(trail.slice(2, depth).join("/"));
+	else void browse(trail.slice(0, depth).join("/"));
 }
 
 function goInto(child: string) {
@@ -617,21 +634,29 @@ function artwork(item: FileMedia) {
 {/snippet}
 
 <div class="library" class:wiki={!mobile} class:picker={!!onPick}>
-	{#if !mobile}
-		<div class="wiki-top">
-			<div class="wiki-path">
-				<i aria-hidden="true"></i>
-				<strong>{project ? "项目" : images ? "图片" : "文件"}</strong>
-				<div class="path-current" title={rootPath}>{rootPath}</div>
+	<div class="wiki-top">
+		<nav class="wiki-path" aria-label="文件夹路径">
+			<button type="button" class="path-root" aria-label="返回根目录" disabled={isRoot || loading || !!uploading}
+				onclick={() => openAncestor(0)}>
+				{#if mobile}<HardDrive size={18}/>{:else}<i aria-hidden="true"></i>{/if}
+			</button>
+			<div class="path-current" class:clippedStart class:clippedEnd title={rootPath || currentName}
+				bind:this={pathBar} bind:clientWidth={pathWidth} onscroll={updatePathEdges}>
+				{#each trail.slice(0, -1) as segment, index}
+					<button type="button" disabled={loading || !!uploading}
+						onclick={() => openAncestor(index + 1)}>{segment}</button><span class="path-separator" aria-hidden="true">/</span>
+				{/each}<strong aria-current="location">{currentName}</strong>
+			</div>
+			{#if !mobile}
 				<button type="button" class="folder-toggle" bind:this={folderButton}
 					disabled={!!uploading || !data.folders.length} aria-label="选择文件夹" aria-expanded={folderOpen}
 					onclick={() => toggleFolders(!folderOpen)}>
-					<span>{currentName || "文件夹"}</span><ChevronDown size={16}/>
+					<ChevronDown size={16}/>
 				</button>
-			</div>
-			{@render search()}
-		</div>
-	{/if}
+			{/if}
+		</nav>
+		{#if !mobile}{@render search()}{/if}
+	</div>
 	<nav class="folders panel many" bind:this={navigation} class:opened={folderOpen} aria-label="媒体文件夹">
 		<div class="toolbar">
 			<strong>快捷访问</strong>
@@ -648,7 +673,7 @@ function artwork(item: FileMedia) {
 					<option value="p:">项目根目录</option>
 					{#if !onPick}<option value="switch">{images ? "自定义文件" : "图片库"}</option>{/if}
 					{#if project?.path && !shortcuts.includes(project.path)}
-						<option value={"p:" + project.path}>{currentPath}</option>
+						<option value={"p:" + project.path}>{project.path}</option>
 					{/if}
 					<optgroup label={images ? "图片库" : "自定义文件"}>
 					{#each data.folders as folder (folder.name)}
@@ -702,10 +727,10 @@ function artwork(item: FileMedia) {
 			<p class="empty">正在读取文件夹…</p>
 		{:else}
 			<div class="toolbar folder-info">
-				{#if canGoUp}
-					<button type="button" class="btn up" aria-label="上一级" disabled={!!uploading} onclick={goUp}><ArrowUp size={17}/></button>
+				{#if trail.length}
+					<button type="button" class="btn up" aria-label="上一级" disabled={!!uploading} onclick={() => openAncestor(trail.length - 1)}><ArrowUp size={17}/></button>
 				{/if}
-				<h2 title={rootPath}>{currentName}
+				<h2 title={rootPath || currentName}>{currentName}
 					<small class="muted">· {project ? "项目浏览" : activeMedia.length + (images ? " 张" : " 个文件")}
 						{#if numbering} · 自动编号{/if}
 					</small>

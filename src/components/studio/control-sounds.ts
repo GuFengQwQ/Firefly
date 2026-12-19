@@ -49,8 +49,8 @@ function shortcut(event: KeyboardEvent): Effect | undefined {
 	if (key === "escape") return "popup-close";
 	if (
 		((key === "q" || key === "e") &&
-			document.querySelector(".settings-panel")) ||
-		(target.closest(".config-tabs") &&
+			document.querySelector(".settings-panel,.desk-tabs")) ||
+		(target.closest(".config-tabs,.desk-tabs") &&
 			["home", "end", "arrowleft", "arrowright"].includes(key))
 	)
 		return "common";

@@ -58,4 +58,6 @@
 
 ## 来源
 
+登录页「忘记密码」弹窗使用 Google 的 [Noto Emoji 🐖 U+1F416](https://github.com/googlefonts/noto-emoji/blob/v2.051/svg/emoji_u1f416.svg) 原始 SVG，遵循 [Apache 2.0 许可](studio-licenses/Noto-Emoji-Apache-2.0.txt)。
+
 EndfieldHUD 的代码许可见 [MIT 许可](studio-licenses/EndfieldHUD.txt)，另附 [Unity uGUI 声明](studio-licenses/Unity-uGUI.txt)。游戏名称、标识、音频和美术归各自权利人所有，单独于代码许可。项目不包含完整游戏、原始资源包、解包工具或可执行客户端。

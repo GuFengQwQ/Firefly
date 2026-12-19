@@ -131,6 +131,16 @@ async function checkEntry(page) {
 		/^data:image\/png;base64,/,
 	);
 	await qr.getByRole("button", { name: "返回登录" }).click();
+	await login.getByRole("button", { name: "忘记密码" }).click();
+	const recovery = page.getByRole("dialog", { name: "忘记密码" });
+	const pig = recovery.getByRole("img", { name: "🐖" });
+	await expect(pig).toBeVisible();
+	await expect
+		.poll(() => pig.evaluate((el) => el.naturalWidth))
+		.toBeGreaterThan(0);
+	await recovery.getByRole("button", { name: "返回登录" }).click();
+	await expect(login.locator("#username")).toBeFocused();
+	await expect(login.getByRole("img", { name: "🐖" })).toHaveCount(0);
 	await login.getByRole("button", { name: "取消" }).click();
 	await expect(login).not.toBeVisible();
 }
@@ -214,6 +224,51 @@ async function checkSettingsDrag(page, body) {
 		.poll(() => section.evaluate((el) => el.scrollTop))
 		.toBeGreaterThan(before + 10);
 	await expect(toggle).toBeChecked({ checked: original });
+}
+
+async function checkArchiveKeys(page, body, view, expanded) {
+	const tabs = body.locator(".desk-tabs button[aria-pressed]");
+	const last = (await tabs.count()) - 1;
+	assert.ok(last > 0);
+	const initial = view === "drafts" ? last : 0;
+	const previous = initial === 0 ? last : initial - 1;
+	const q = body.locator('[aria-keyshortcuts="Q"]');
+	const e = body.locator('[aria-keyshortcuts="E"]');
+	await expect(tabs.nth(initial)).toHaveAttribute("aria-pressed", "true");
+	await expect(q).toBeVisible({ visible: expanded });
+	await expect(e).toBeVisible({ visible: expanded });
+	await page.keyboard.down("q");
+	await page.keyboard.down("q"); // Repeated keydown while held.
+	await page.keyboard.up("q");
+	await expect(tabs.nth(previous)).toHaveAttribute("aria-pressed", "true");
+	await page.keyboard.press("e");
+	await expect(tabs.nth(initial)).toHaveAttribute("aria-pressed", "true");
+	if (!expanded) return;
+	await e.click();
+	await expect(tabs.nth(initial === last ? 0 : initial + 1)).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	await q.click();
+	await page.keyboard.press("Control+q");
+	await expect(tabs.nth(initial)).toHaveAttribute("aria-pressed", "true");
+	const search = body.getByRole("searchbox");
+	await search.focus();
+	await page.keyboard.type("qe");
+	await expect(search).toHaveValue("qe");
+	await expect(tabs.nth(initial)).toHaveAttribute("aria-pressed", "true");
+	await search.fill("");
+	await search.blur();
+	if (view === "posts") {
+		await body.getByRole("button", { name: "管理系列" }).click();
+		const dialog = page.locator("dialog[open]");
+		await expect(dialog).toBeVisible();
+		await dialog.focus();
+		await page.keyboard.press("e");
+		await expect(tabs.nth(initial)).toHaveAttribute("aria-pressed", "true");
+		await page.keyboard.press("Escape");
+		await expect(dialog).toBeHidden();
+	}
 }
 
 async function checkEditorSize(page, body, editor, preview) {
@@ -573,6 +628,8 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 				)
 				.first(),
 		).toBeVisible();
+		const archive = ["posts", "drafts", "comments"].includes(view);
+		if (archive) await checkArchiveKeys(page, body, view, false);
 		if (view === "images") {
 			const folders = body.getByRole("button", { name: "选择文件夹" });
 			await folders.click();
@@ -592,6 +649,7 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await page.evaluate(() => !!document.fullscreenElement),
 			false,
 		);
+		if (archive) await checkArchiveKeys(page, body, view, true);
 		if (view === "posts" || view === "drafts") {
 			const word = body.locator(".post-desk .mail-script");
 			await expect(word).toBeVisible();
@@ -661,6 +719,15 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await expect(body.locator(".wiki-path .path-current")).toHaveText(
 				"uploads/files/attachments/竞赛",
 			);
+			const crumbs = body.getByRole("navigation", { name: "文件夹路径" });
+			const current = crumbs.locator('[aria-current="location"]');
+			await expect(current).toHaveText("竞赛");
+			await crumbs
+				.getByRole("button", { name: "attachments", exact: true })
+				.click();
+			await expect(current).toHaveText("attachments");
+			await body.locator(".subfolder[title=竞赛]").click();
+			await expect(current).toHaveText("竞赛");
 			const uploaded = page.waitForResponse(
 				(response) =>
 					response.url().includes("/api/admin/media?") &&
@@ -723,6 +790,10 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 			await body.locator(".subfolder[title=assets]").click();
 			await body.locator(".subfolder[title=studio-potential]").click();
 			await expect(body.locator(".asset")).toHaveCount(112);
+			await expect(current).toHaveText("studio-potential");
+			await crumbs.getByRole("button", { name: "src", exact: true }).click();
+			await expect(current).toHaveText("src");
+			await expect(body.locator(".subfolder[title=assets]")).toBeVisible();
 		}
 		if (view === "friends") {
 			const application = body.locator(".switch-list");
@@ -1018,6 +1089,17 @@ test("desktop login, watch projection, motion, modules and fixed mobile layout",
 	await phone.locator("button.primary").click();
 	await expect(phone.locator(".mobile-hub")).toBeVisible();
 	await checkPhoneEditor(phone);
+	await phone.evaluate(() => {
+		location.hash = "files";
+	});
+	const path = phone.getByRole("navigation", { name: "文件夹路径" });
+	const currentFolder = path.locator('[aria-current="location"]');
+	await expect(currentFolder).toHaveText("attachments");
+	await phone.locator(".subfolder[title=竞赛]").click();
+	await expect(currentFolder).toHaveText("竞赛");
+	await path.getByRole("button", { name: "files", exact: true }).click();
+	await expect(currentFolder).toHaveText("files");
+	await expect(phone.locator(".subfolder[title=attachments]")).toBeVisible();
 	await phone.evaluate(() => {
 		location.hash = "settings";
 	});
